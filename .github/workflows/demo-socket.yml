@@ -1,0 +1,81 @@
+name: Demo Socket
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # The simplest demo: the host runs a tiny TCP service in the background, and shares it as `echo`. Each of the three
+  # workers, one on each system, joins and says hello to the service through its local port. The service lists the
+  # systems that have said hello to it, and each worker waits until it lists all three, which only a service that the
+  # three workers share can do.
+  host:
+    name: Host
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Install Dependencies
+        run: npm ci --ignore-scripts
+      - name: Build Actions
+        run: npm run build:actions
+      - name: Start Echo Service
+        run: nohup node demo/socket/server.mjs 7777 > echo.log 2>&1 &
+      - name: Host
+        uses: ./host
+        with:
+          name: demo-socket
+          services: echo=7777
+          auth: auto
+          workers: 3
+          timeout: 1500
+
+  workers:
+    name: Workers (${{ matrix.entry.os }})
+    runs-on: ${{ matrix.entry.os }}
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      id-token: write
+    strategy:
+      fail-fast: false
+      matrix:
+        entry:
+          - { os: ubuntu-latest }
+          - { os: macos-latest }
+          - { os: windows-latest }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Install Dependencies
+        run: npm ci --ignore-scripts
+      - name: Build Actions
+        run: npm run build:actions
+      - name: Join
+        id: tunnel
+        uses: ./join
+        with:
+          name: demo-socket
+          timeout: 1500
+      - name: Say Hello
+        run: node demo/socket/client.mjs
+        env:
+          PORT: ${{ fromJSON(steps.tunnel.outputs.ports).echo }}

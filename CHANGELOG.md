@@ -13,4 +13,5 @@
 - [#11](https://github.com/dblock/actions-tunnel/pull/11): Tested the action entry points in the test process - [@dblock](https://github.com/dblock).
 - [#12](https://github.com/dblock/actions-tunnel/pull/12): Added the logo - [@dblock](https://github.com/dblock).
 - [#13](https://github.com/dblock/actions-tunnel/pull/13): Built the actions once in CI jobs that do not need the compiled package - [@dblock](https://github.com/dblock).
+- [#14](https://github.com/dblock/actions-tunnel/pull/14): Added demos for a socket, Valkey, MongoDB and two services - [@dblock](https://github.com/dblock).
 - Your contribution here.

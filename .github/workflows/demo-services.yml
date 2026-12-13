@@ -1,0 +1,97 @@
+name: Demo Services
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # Valkey and a standalone MongoDB run as service containers of the host job, and one host and one join carry both
+  # through one tunnel and one gate. Each worker uses both at once through their local ports, and waits until each
+  # holds the writes of all three workers. A replica set does not work through a tunnel, as in the MongoDB demo.
+  host:
+    name: Host
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      id-token: write
+    services:
+      valkey:
+        image: valkey/valkey:9.2
+        ports:
+          - 6379:6379
+      mongo:
+        image: mongo:9.0
+        ports:
+          - 27017:27017
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            demo/mongodb/package-lock.json
+      - name: Install Dependencies
+        run: npm ci --ignore-scripts
+      - name: Build Actions
+        run: npm run build:actions
+      - name: Host
+        uses: ./host
+        with:
+          name: demo-services
+          services: valkey=6379, mongo=27017
+          auth: auto
+          workers: 3
+          timeout: 1500
+
+  workers:
+    name: Workers (${{ matrix.entry.os }})
+    runs-on: ${{ matrix.entry.os }}
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      id-token: write
+    strategy:
+      fail-fast: false
+      matrix:
+        entry:
+          - { os: ubuntu-latest }
+          - { os: macos-latest }
+          - { os: windows-latest }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            demo/mongodb/package-lock.json
+      - name: Install Dependencies
+        run: npm ci --ignore-scripts
+      - name: Build Actions
+        run: npm run build:actions
+      - name: Join
+        id: tunnel
+        uses: ./join
+        with:
+          name: demo-services
+          timeout: 1500
+      - name: Install MongoDB Driver
+        working-directory: demo/mongodb
+        run: npm ci --ignore-scripts
+      - name: Share Both Services
+        run: node demo/services/check.mjs
+        env:
+          VALKEY_PORT: ${{ fromJSON(steps.tunnel.outputs.ports).valkey }}
+          MONGO_PORT: ${{ fromJSON(steps.tunnel.outputs.ports).mongo }}

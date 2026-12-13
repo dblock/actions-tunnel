@@ -100,6 +100,7 @@ const joined = await joinChannel(published, {
 ## Documentation
 
 - [Actions](docs/actions.md): the inputs and outputs of the `host` and `join` actions, how they work, and their limits.
+- [Demos](docs/demos.md): four workflows that share a socket, Valkey, MongoDB and two services between jobs on Linux, macOS and Windows.
 - [Channel](docs/channel.md): the interface, the endpoint, the scope, compatibility and lifetime.
 - [Security](docs/security.md): what the gate protects, how jobs prove themselves, and encryption.
 

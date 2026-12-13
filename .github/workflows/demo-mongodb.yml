@@ -1,0 +1,92 @@
+name: Demo MongoDB
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # A standalone mongod runs as a service container of the host job, and the host shares it, with auth key, which needs
+  # no id-token permission and works in pull requests from forks. The workers use the official driver with
+  # directConnection, since the tunnel gives one address. A replica set or a sharded cluster does not work through a
+  # tunnel, because its members advertise their own host names. Each worker inserts a document with its system, then
+  # waits until the collection holds three documents with distinct systems.
+  host:
+    name: Host
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
+    services:
+      mongo:
+        image: mongo:9.0
+        ports:
+          - 27017:27017
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            demo/mongodb/package-lock.json
+      - name: Install Dependencies
+        run: npm ci --ignore-scripts
+      - name: Build Actions
+        run: npm run build:actions
+      - name: Host
+        uses: ./host
+        with:
+          name: demo-mongodb
+          services: mongo=27017
+          auth: key
+          workers: 3
+          timeout: 1500
+
+  workers:
+    name: Workers (${{ matrix.entry.os }})
+    runs-on: ${{ matrix.entry.os }}
+    timeout-minutes: 40
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        entry:
+          - { os: ubuntu-latest }
+          - { os: macos-latest }
+          - { os: windows-latest }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            demo/mongodb/package-lock.json
+      - name: Install Dependencies
+        run: npm ci --ignore-scripts
+      - name: Build Actions
+        run: npm run build:actions
+      - name: Join
+        id: tunnel
+        uses: ./join
+        with:
+          name: demo-mongodb
+          timeout: 1500
+      - name: Install MongoDB Driver
+        working-directory: demo/mongodb
+        run: npm ci --ignore-scripts
+      - name: Share MongoDB
+        run: node demo/mongodb/check.mjs
+        env:
+          PORT: ${{ fromJSON(steps.tunnel.outputs.ports).mongo }}

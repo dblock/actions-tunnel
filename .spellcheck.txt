@@ -6,6 +6,7 @@ ci
 dblock
 DNS
 esbuild
+ESM
 js
 lifecycle
 OIDC
@@ -15,5 +16,6 @@ Tailscale
 tinybench
 TLS
 UDP
+Valkey
 Vitest
 vitest

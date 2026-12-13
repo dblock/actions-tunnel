@@ -1,0 +1,83 @@
+name: Demo Valkey
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # Valkey runs as a service container of the host job, and the host shares it. The workers talk to it through their local
+  # port with a client of about 40 lines that has no dependencies, since any TCP client works. Each worker increments
+  # a counter and appends its system to a list, then waits until the list holds the three systems and the counter is 3.
+  host:
+    name: Host
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      id-token: write
+    services:
+      valkey:
+        image: valkey/valkey:9.2
+        ports:
+          - 6379:6379
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Install Dependencies
+        run: npm ci --ignore-scripts
+      - name: Build Actions
+        run: npm run build:actions
+      - name: Host
+        uses: ./host
+        with:
+          name: demo-valkey
+          services: valkey=6379
+          auth: auto
+          workers: 3
+          timeout: 1500
+
+  workers:
+    name: Workers (${{ matrix.entry.os }})
+    runs-on: ${{ matrix.entry.os }}
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      id-token: write
+    strategy:
+      fail-fast: false
+      matrix:
+        entry:
+          - { os: ubuntu-latest }
+          - { os: macos-latest }
+          - { os: windows-latest }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Install Dependencies
+        run: npm ci --ignore-scripts
+      - name: Build Actions
+        run: npm run build:actions
+      - name: Join
+        id: tunnel
+        uses: ./join
+        with:
+          name: demo-valkey
+          timeout: 1500
+      - name: Share Valkey
+        run: node demo/valkey/check.mjs
+        env:
+          PORT: ${{ fromJSON(steps.tunnel.outputs.ports).valkey }}

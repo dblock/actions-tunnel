@@ -1,0 +1,8 @@
+{
+  "name": "actions-tunnel-demo-mongodb",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "mongodb": "7.10.0"
+  }
+}
