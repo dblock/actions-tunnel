@@ -31,6 +31,7 @@
     "lint": "npm run lint:code && npm run lint:docs",
     "lint:code": "tsc --noEmit && eslint . && prettier --check .",
     "lint:docs": "eslint --config eslint.config.markdown.mjs '**/*.md'",
+    "logo": "node scripts/logo.ts",
     "format": "prettier --write . && eslint --fix .",
     "package:check": "node scripts/package-check.mjs"
   },

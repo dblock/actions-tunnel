@@ -13,6 +13,7 @@ Install Node.js 24 or later, then run these from the checkout.
 - `npm ci` and `npm install` also compile the package to `dist`, through the `prepare` script, so that another project can depend on a Git commit, such as `github:dblock/actions-tunnel#<sha>`, until a release exists.
 - `npm run package:check` installs the packed archive into an empty consumer and imports it, as the Package workflow and the release do. It uses the archive in `PACKAGE_ARCHIVE`, and packs one when it is unset.
 - `npm run format` fixes what the formatters can.
+- `npm run logo` draws [`assets/logo.svg`](assets/logo.svg) from [`scripts/logo.ts`](scripts/logo.ts). Run it after changing the script, since a test fails when the two differ.
 
 Run `npm run lint`, `npm test` and `npm run build` before every commit and push, and fix failures rather than pushing unverified changes. A change to the package or to its public entry points also needs the packed archive installed into an empty consumer and imported, which the Package workflow does with `npm run package:check`.
 

@@ -11,4 +11,5 @@
 - [#9](https://github.com/dblock/actions-tunnel/pull/9): Added benchmarks - [@dblock](https://github.com/dblock).
 - [#10](https://github.com/dblock/actions-tunnel/pull/10): Improved the handshake over TLS by reusing the TLS settings of a passage - [@dblock](https://github.com/dblock).
 - [#11](https://github.com/dblock/actions-tunnel/pull/11): Tested the action entry points in the test process - [@dblock](https://github.com/dblock).
+- [#12](https://github.com/dblock/actions-tunnel/pull/12): Added the logo - [@dblock](https://github.com/dblock).
 - Your contribution here.

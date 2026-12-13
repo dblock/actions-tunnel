@@ -37,6 +37,10 @@ The profiles of the throughput and handshake benchmarks, taken with `node --cpu-
 
 The benchmarks that open many connections run a fixed number of times, not for a set time, because closed connections hold ports for a while. Nothing runs on pull requests. The workflow runs on demand, writes its table to the job summary and asserts no threshold, since shared runners vary too much to fail a change on a number.
 
+## Logo
+
+The logo shows what the project does: one service, a database, inside a tunnel, reached by three jobs over a shared line. The blue is the tunnel, the orange is the service, and the lighter blue is the jobs. [`scripts/logo.ts`](scripts/logo.ts) draws [`assets/logo.svg`](assets/logo.svg), which is the editable source, so there is no other artwork. The tunnel is one path with its opening cut out, because two overlapping shapes left a faint line across the opening at small sizes. Change the script and run `npm run logo`, since a test fails when the two differ. The artwork is original to this project and has the license of the repository.
+
 ## Status
 
 The package holds the channel, the tunnels and the lifecycle of a channel that outlives its step, which [bored-ci](https://github.com/dblock/bored-ci) uses to share a service between its jobs. The `host` and `join` actions wrap it for workflows.
