@@ -6,12 +6,38 @@ actions-tunnel lets the jobs of one GitHub Actions workflow run share a few TCP 
 
 ## Layout
 
-- `src` holds the code, and `src/index.ts` is the public entry point of the package. `channel.ts` has `hostChannel` and `joinChannel`, `gate.ts` the gate and the passage, `certificate.ts`, `key.ts` and `oidc.ts` how jobs prove themselves, `endpoint.ts` and `artifacts.ts` the published endpoint, and `tunnels` the tunnel kinds. `detached.ts`, `host.ts` and `join.ts` hold the lifecycle of a channel that outlives its step, `action-inputs.ts` parses the inputs of the actions, `src/actions` holds what each action's steps do, and `src/entries` the small scripts that esbuild bundles into `host/dist` and `join/dist`, which are not committed.
-- `host` and `join` hold `action.yml` of the two actions. `build.mjs` makes the bundles, and `docs/actions.md` documents every input and output.
-- `test` holds the Vitest tests, one file per source file or behavior, and `test/entries` runs the real entries of the actions against the stand-ins in `test/helpers/actions.ts`. `test/helpers/service.ts` is the small TCP service that the tests put behind a gate. `bench` holds the benchmarks, which the tests, the coverage and the package leave out, and `benchmarks.yml` runs them on demand.
-- `demo` holds the scripts of the four `Demo` workflows, in plain Node.js ESM, and `docs/demos.md` describes them. The demos run the real actions through the public tunnels on every pull request. `demo/mongodb` has its own `package.json` and lockfile, which the root `npm ci` does not install and the package leaves out, and `test/demo` tests the helpers.
+- `src` holds the code, and `src/index.ts` is the public entry point of the package:
+  - `channel.ts` has `hostChannel` and `joinChannel`, and `gate.ts` the gate and the passage.
+  - `certificate.ts`, `key.ts` and `oidc.ts` are how jobs prove themselves.
+  - `endpoint.ts` and `artifacts.ts` hold the published endpoint, and `tunnels` the tunnel kinds.
+  - `detached.ts`, `host.ts` and `join.ts` hold the lifecycle of a channel that outlives its step.
+  - `action-inputs.ts` parses the inputs of the actions, and `src/actions` holds what each action's steps do.
+  - `src/entries` holds the small scripts that esbuild bundles into `host/dist` and `join/dist`, which are not committed.
+- `host` and `join` hold `action.yml` of the two actions, and `build.mjs` makes the bundles.
+- `test` holds the Vitest tests, one file per source file or behavior:
+  - `test/entries` runs the real entries of the actions against the stand-ins in `test/helpers/actions.ts`.
+  - `test/helpers/service.ts` is the small TCP service that the tests put behind a gate.
+  - `test/docs.test.ts` keeps `docs/actions.md` in step with the two `action.yml` files, and `test/docs-examples.test.ts` checks the workflow examples in the Markdown.
+- `bench` holds the benchmarks, which the tests, the coverage and the package leave out, and `benchmarks.yml` runs them on demand.
+- `demo` holds the scripts of the four `Demo` workflows, in plain Node.js ESM:
+  - The demos run the real actions through the public tunnels on every pull request.
+  - `demo/mongodb` has its own `package.json` and lockfile, which the root `npm ci` does not install and the package leaves out.
+  - `test/demo` tests the helpers.
 - `scripts/logo.ts` draws `assets/logo.svg`, the logo, which is its only source. Run `npm run logo` after changing it, since `test/logo.test.ts` fails when the two differ.
-- `npr.config.js` configures the release, `scripts/package-check.mjs` installs the packed archive into a consumer, and `test/release.test.ts` runs the real release with simulated publication. `.github/workflows` holds the Test, Lint, Package, Release and Benchmarks workflows, in title case, each in a file of its own.
+- `npr.config.js` configures the release, `scripts/package-check.mjs` installs the packed archive into a consumer, and `test/release.test.ts` runs the real release with simulated publication.
+- `.github/workflows` holds the Test, Lint, Package, Release and Benchmarks workflows, in title case, each in a file of its own, and the four `Demo` workflows.
+
+## Documentation
+
+README is for a first use: what the project does, installation, the smallest working workflow, and links. Everything else has a page of its own in `docs/`, and README links every page:
+
+- `docs/actions.md` has the inputs, outputs, requirements and confusable options of the actions. Keep it in step with `host/action.yml` and `join/action.yml`, which a test checks.
+- `docs/library.md` has the library example and the exported API, so update it when `src/index.ts` changes.
+- `docs/limits.md` has what the project is not and its limits, and `docs/tailscale.md` compares it with the Tailscale action.
+- `docs/troubleshooting.md` quotes the real error messages. Change it in the pull request that changes a message.
+- `docs/channel.md` and `docs/security.md` describe the interface, the compatibility rules and the gate, and `docs/demos.md` the demos.
+- `DESIGN.md` keeps the current design and its rationale, and links to these pages for what users see.
+- Every `yaml` block in `README.md` and `docs` must parse, and its `uses:` and `with:` must name real actions and inputs of this repository, which `test/docs-examples.test.ts` checks. The pins of `host@v0` and `join@v0` stay as they are, since the release moves the tag.
 
 ## Invariants
 
@@ -25,14 +51,25 @@ actions-tunnel lets the jobs of one GitHub Actions workflow run share a few TCP 
 
 ## Commands
 
-- `npm ci`, `npm test`, `npm run lint`, `npm run build`, `npm run package:check` and `npm run format`, as in CONTRIBUTING. Run `npm run lint`, `npm test` and `npm run build` before every commit.
-- `npm test` prints coverage. Keep it close to 100% for `src`.
-- `npm run bench` and `npm run bench:quick` run the benchmarks in `bench`. Keep them working when `src` changes, and run `npm run bench:quick` after a change to the gate, the passage, the certificate or the endpoint. A change that claims to make something faster reports the measured medians from `npm run bench` before and after, with the Node.js version and the CPU.
+- `npm ci` installs the dependencies, and `npm run format` fixes what the formatters can.
+- `npm test` runs the tests with coverage, which it prints. Keep it close to 100% for `src`.
+- `npm run lint` checks types, code style, formatting and the Markdown, including the workflow examples in it.
+- `npm run build` compiles the package to `dist` and bundles the actions, and `npm run build:actions` bundles the actions alone.
+- `npm run package:check` installs the packed archive into an empty consumer and imports it. Run it when the package or its public entry points change.
+- Run `npm run lint`, `npm test` and `npm run build` before every commit.
+- `npm run bench` and `npm run bench:quick` run the benchmarks in `bench`. Keep them working when `src` changes, and run `npm run bench:quick` after a change to the gate, the passage, the certificate or the endpoint.
+- A change that claims to make something faster reports the measured medians from `npm run bench` before and after, with the Node.js version and the CPU.
 
 ## Process
 
-- Topic branches `<github login>/<topic>` and small stacked pull requests, one coherent commit each, rebase merges only, as CONTRIBUTING says. Do not merge, publish, tag or release without being asked.
-- Release automation is npm-package-release, pinned exactly together with the tag in `release.yml`. Upgrade both together. The tag has the `host/dist`, `join/dist` and `dist` bundles, and `master` never does. Releasing, publishing and tagging, and removing the `pull_request` rule that the release needs, need authorization from the maintainer, as RELEASING says. Ordinary development still goes through pull requests.
-- Update the documentation and the changelog in the pull request that changes behavior. Markdown has one source line per paragraph and title-case headings, and the spelling vocabulary lives in `.spellcheck.txt`.
-- GitHub Actions workflows are named Test, Lint, Package, Release, Benchmarks and the four `Demo` workflows, and Benchmarks runs only on demand. Use one `matrix.entry` array of explicit combinations written as inline mappings, such as `- { node: '24' }`, and no `include` or `exclude`.
-- Keep CI simple and the checks whole: every runtime floor, operating system, auth mode and scenario stays. Jobs that do not need `dist` install with `npm ci --ignore-scripts` and bundle the actions with `npm run build:actions`. The Test workflow ends with its slowest worker, the Windows one, so measure that job before adding steps to it.
+- Work on topic branches named `<github login>/<topic>`, in small stacked pull requests of one coherent commit each. Merge with rebase merges only. Never push to `master`.
+- Do not merge, publish, tag or release without being asked.
+- Release automation is npm-package-release, pinned exactly together with the tag in `release.yml`. Upgrade both together.
+  - The tag has the `host/dist`, `join/dist` and `dist` bundles, and `master` never does.
+  - Releasing, publishing, tagging, and removing the `pull_request` rule that the release needs, need authorization from the maintainer, as RELEASING says. Ordinary development still goes through pull requests.
+- Update the documentation and the changelog in the pull request that changes behavior. Markdown has one source line per paragraph and title-case headings, and the spelling vocabulary lives in `.spellcheck.txt`, which stays sorted.
+- GitHub Actions workflows are named Test, Lint, Package, Release, Benchmarks and the four `Demo` workflows, and Benchmarks runs only on demand.
+- In workflows, use one `matrix.entry` array of explicit combinations written as inline mappings, such as `- { node: '24' }`, and no `include` or `exclude`.
+- Keep CI simple and the checks whole: every runtime floor, operating system, auth mode and scenario stays.
+  - Jobs that do not need `dist` install with `npm ci --ignore-scripts` and bundle the actions with `npm run build:actions`.
+  - The Test workflow ends with its slowest worker, the Windows one, so measure that job before adding steps to it.

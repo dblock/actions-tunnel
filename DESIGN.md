@@ -10,9 +10,7 @@ actions-tunnel lets the jobs of one workflow run share a few TCP services. One j
 
 ## Limits
 
-- A network. There is no UDP, no IP routing, no DNS names and no access rules, and workers do not reach each other. A project that needs those is better served by a VPN, such as the one that the Tailscale [GitHub Action](https://github.com/tailscale/github-action) joins.
-- Reaching infrastructure outside the run.
-- Outliving the run. A channel lasts as long as the job that hosts it, and free tunnels end earlier.
+actions-tunnel is not a network: no UDP, no IP routing, no DNS names, no access rules, and nothing outside or beyond the run. A project that needs those is better served by a VPN. [Limits](docs/limits.md) lists what users meet, and [Tailscale](docs/tailscale.md) compares this project with the VPN that the Tailscale [GitHub Action](https://github.com/tailscale/github-action) joins. Those pages are where user-facing limits live, so this document keeps only why they hold: one tunnel and one gate in front of a few named ports cannot carry what needs more than one address.
 
 ## How It Works
 
@@ -27,7 +25,7 @@ The tunnel, the gate, the encryption and the passage make a private channel betw
 
 - **Actions.** A step ends when its process does, but a channel has to stay open for the rest of the job. So the main step of `host` starts a detached process that serves the channel and waits until it is ready, and the post step is where the host waits: it counts the markers that finished workers leave, up to a timeout, and stops the process. The `join` action does the same for a worker, and its post step leaves the marker. The steps and the process talk through three files in the runner's temporary directory, and the actions are bundled with esbuild from `src`, so a workflow runs them without installing anything.
 
-[Actions](docs/actions.md) lists their inputs, [Channel](docs/channel.md) says what stays the same between releases, and [Security](docs/security.md) says what the gate protects and how the handshake works.
+[Actions](docs/actions.md) lists their inputs and outputs, [Library](docs/library.md) the exported API, [Troubleshooting](docs/troubleshooting.md) their errors, [Channel](docs/channel.md) says what stays the same between releases, and [Security](docs/security.md) says what the gate protects and how the handshake works.
 
 ## Benchmarks
 

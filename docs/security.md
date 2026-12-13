@@ -41,7 +41,7 @@ permissions:
   id-token: write
 ```
 
-Without the permission, the host fails before it starts the service, and says what is missing. Pull requests from forks never get the permission, and need nothing else: they use the key.
+Without the permission, the host fails at once and says what is missing. Pull requests from forks never get the permission, and need nothing else: they use the key.
 
 ## The `auth` Option
 

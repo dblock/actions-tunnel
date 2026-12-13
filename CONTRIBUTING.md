@@ -10,25 +10,44 @@ Install Node.js 24 or later, then run these from the checkout.
 - `npm test` runs the unit tests with coverage, which prints per-file line and branch numbers and writes `coverage/lcov.info`.
 - `npm run lint` checks types, code style, formatting, and the Markdown documentation, including title-case headings, one line per paragraph, links, spelling and unreachable pages.
 - `npm run build` compiles the package to `dist` and bundles the actions. `npm run build:actions` only bundles the actions, which is all that the real-action jobs and actionlint need.
-- `npm ci` and `npm install` also compile the package to `dist`, through the `prepare` script, so that another project can depend on a Git commit, such as `github:dblock/actions-tunnel#<sha>`, until a release exists.
+- `npm ci` and `npm install` also compile the package to `dist`, through the `prepare` script, so that another project can depend on a Git commit, such as `github:dblock/actions-tunnel#<sha>`.
 - `npm run package:check` installs the packed archive into an empty consumer and imports it, as the Package workflow and the release do. It uses the archive in `PACKAGE_ARCHIVE`, and packs one when it is unset.
 - `npm run format` fixes what the formatters can.
 - `npm run logo` draws [`assets/logo.svg`](assets/logo.svg) from [`scripts/logo.ts`](scripts/logo.ts). Run it after changing the script, since a test fails when the two differ.
 
-Run `npm run lint`, `npm test` and `npm run build` before every commit and push, and fix failures rather than pushing unverified changes. A change to the package or to its public entry points also needs the packed archive installed into an empty consumer and imported, which the Package workflow does with `npm run package:check`.
+Before every commit and push:
 
-Spelling uses reviewed vocabulary in `.spellcheck.txt`. Add a word only after checking that the text is not a typo, keep the file sorted, and do not exclude files to silence the check.
+- Run `npm run lint`, `npm test` and `npm run build`, and fix failures rather than pushing unverified changes.
+- Run `npm run package:check` too when you change the package or its public entry points. The Package workflow does the same.
+
+Spelling uses reviewed vocabulary in `.spellcheck.txt`:
+
+- Add a word only after checking that the text is not a typo.
+- Keep the file sorted, and do not exclude files to silence the check.
+
+The Markdown in `README.md` and `docs` is checked beyond style: `test/docs-examples.test.ts` parses every `yaml` block and checks that the actions and inputs it uses exist in this repository. [Actions](docs/actions.md) must list every input and output of `host/action.yml` and `join/action.yml`.
 
 ## Tests
 
-Tests live in `test` and run with [Vitest](https://vitest.dev). Add focused behavior tests for every feature and fix, including errors and edge cases. Prefer real sockets, real processes and real TLS to mocks, and use `example.com` addresses in fixtures. Aim for coverage close to 100% of the code in `src`, inspect both line and branch coverage, and report what stays uncovered and why. Keep coverage of `src` complete except for defensive fallbacks. Do not add trivial assertions to raise a number.
+Tests live in `test` and run with [Vitest](https://vitest.dev).
+
+- Add focused behavior tests for every feature and fix, including errors and edge cases.
+- Prefer real sockets, real processes and real TLS to mocks, and use `example.com` addresses in fixtures.
+- Keep coverage of `src` close to 100%, except for defensive fallbacks. Inspect both line and branch coverage, and report what stays uncovered and why.
+- Do not add trivial assertions to raise a number.
 
 - The tests in `test/entries` run the real entry points of the host and join actions, the scripts in `src/entries` that `build.mjs` bundles, in the test process, against real TCP services and the real gate. Only what GitHub and the tunnel services provide is a stand-in, in `test/helpers/actions.ts`: the inputs, logs, outputs, secrets and saved state of each job (`@actions/core`), the run's artifacts and cache in memory, the OIDC token service, and the tunnel, whose public address is the local port.
 - Each entry exports a `finished` promise that settles when its step is done, which the tests wait for, and coverage of `src` includes the entries. The detached `serve` entries run in the test process too, since a real tunnel is not available, with a small real process that stands for their pid and their output in the log file that the steps replay.
 
 ## Demos
 
-The `Demo Socket`, `Demo Valkey`, `Demo MongoDB` and `Demo Services` workflows run the `host` and `join` actions of the checkout through the public tunnels, with one worker on each of Linux, macOS and Windows, on every pull request. Their scripts are plain Node.js modules in `demo`, which `npm run lint` checks, and `test/demo` tests their helpers. Each demo fails unless the three workers see each other's writes to the shared service. The MongoDB driver that two demos use is installed with `npm ci` in `demo/mongodb`, not by the root `npm ci`. [Demos](docs/demos.md) says what each demo shows and how to run a script on your machine against a local service.
+The `Demo Socket`, `Demo Valkey`, `Demo MongoDB` and `Demo Services` workflows run the `host` and `join` actions of the checkout through the public tunnels, with one worker on each of Linux, macOS and Windows, on every pull request.
+
+- Their scripts are plain Node.js modules in `demo`, which `npm run lint` checks, and `test/demo` tests their helpers.
+- Each demo fails unless the three workers see each other's writes to the shared service.
+- The MongoDB driver that two demos use is installed with `npm ci` in `demo/mongodb`, not by the root `npm ci`.
+
+[Demos](docs/demos.md) says what each demo shows and how to run a script on your machine against a local service.
 
 ## Benchmarks
 
@@ -52,10 +71,13 @@ The `Benchmarks` workflow runs the quick profile once and writes the table to th
 - Amend and force-push your own branch with `git push --force-with-lease=refs/heads/<branch>:<sha>`, using the sha that you recorded after fetching. Never use a plain `--force`, and never rewrite the work of another contributor.
 - After a merge, fetch with pruning, delete the merged local branch, and remove any worktree that you made for it.
 - Add a changelog entry for each feature, improvement and fix, as `- [#123](https://github.com/dblock/actions-tunnel/pull/123): Description - [@author](https://github.com/author).` above the `Your contribution here.` line. Find the number by looking at the latest issue or pull request, and check it after you open the pull request.
-- Update the documentation that your change affects, in the same pull request.
+- Update the documentation that your change affects, in the same pull request: the README for a first use, and a page in `docs` for options, errors and limits. [Troubleshooting](docs/troubleshooting.md) quotes error messages, so change it when you change one.
 - Write short, plain sentences in the changelog, comments, documentation and descriptions. Messages and errors are full sentences that end with a period.
 - Say in an AI-assisted commit and pull request that an AI helped, and add the co-author trailer that your tool uses.
 - Continuous integration runs the Test, Lint and Package workflows. Wait for them and fix failures.
 - Keep CI steps to one command each, with the choice of commands in the npm scripts. Jobs that do not use `dist` install with `npm ci --ignore-scripts`, which skips the `prepare` compile, and jobs that run the actions build them with `npm run build:actions`. Every job installs and builds for itself, because a shared build job would sit in front of the slowest worker and cost more than the build.
 
-Releases follow [RELEASING](RELEASING.md) and are automated with npm-package-release, which `test/release.test.ts` exercises with simulated publication and hosting. The release workflow pushes straight to `master`, and the ruleset must allow that, so ordinary development still goes through pull requests even though writers could push directly. Nobody publishes, tags or sets up a trusted publisher without explicit authorization from the maintainer.
+Releases follow [RELEASING](RELEASING.md) and are automated with npm-package-release, which `test/release.test.ts` exercises with simulated publication and hosting.
+
+- The release workflow pushes straight to `master`, and the ruleset must allow that. Ordinary development still goes through pull requests, even though writers could push directly.
+- Nobody publishes, tags or sets up a trusted publisher without explicit authorization from the maintainer.

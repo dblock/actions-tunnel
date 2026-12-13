@@ -13,11 +13,11 @@ Each demo proves that the workers share one service, and not only that they can 
 
 ## Socket
 
-[`Demo Socket`](../.github/workflows/demo-socket.yml) starts [`demo/socket/server.mjs`](../demo/socket/server.mjs) in the background of the host job, on port 7777, and shares it as `echo`. Each worker says `hello <system>` to its local `port-echo` with [`demo/socket/client.mjs`](../demo/socket/client.mjs). The server answers with the line and the sorted list of the systems that have said hello to it so far, such as `echo: hello macOS (clients: Linux, macOS)`. A worker asks again until the list holds all three systems.
+[`Demo Socket`](../.github/workflows/demo-socket.yml) starts [`demo/socket/server.mjs`](../demo/socket/server.mjs) in the background of the host job, on port 7777, and shares it as `echo`. Each worker says `hello <system>` to its local port, from the `ports` output of `join`, with [`demo/socket/client.mjs`](../demo/socket/client.mjs). The server answers with the line and the sorted list of the systems that have said hello to it so far, such as `echo: hello macOS (clients: Linux, macOS)`. A worker asks again until the list holds all three systems.
 
 ## Valkey
 
-[`Demo Valkey`](../.github/workflows/demo-valkey.yml) runs `valkey/valkey:9.2` as a service container of the host job and shares port 6379 as `valkey`. The workers use [`demo/valkey/resp.mjs`](../demo/valkey/resp.mjs), a client of about 40 lines that speaks the RESP protocol with no dependencies. Each worker sends `PING`, increments a counter with `INCR`, appends its system to a list with `RPUSH`, and reads the list with `LRANGE` until it holds all three systems. It then checks that `GET` of the counter says 3.
+[`Demo Valkey`](../.github/workflows/demo-valkey.yml) runs `valkey/valkey:9.2` as a service container of the host job and shares port 6379 as `valkey`. The workers use [`demo/valkey/resp.mjs`](../demo/valkey/resp.mjs), a client of about 60 lines that speaks the RESP protocol with no dependencies. Each worker sends `PING`, increments a counter with `INCR`, appends its system to a list with `RPUSH`, and reads the list with `LRANGE` until it holds all three systems. It then checks that `GET` of the counter says 3.
 
 ## MongoDB
 

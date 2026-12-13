@@ -1,6 +1,6 @@
 # Actions
 
-Two actions wrap [the channel](channel.md) for workflows. `host` runs in the job that has the services, such as a database, and `join` runs in the jobs that use them. Both are Node.js 24 actions with a main step and a post step, and they work only between jobs of the same workflow run.
+Two actions wrap [the channel](channel.md) for workflows. `host` runs in the job that has the services, such as a database, and `join` runs in the jobs that use them. Both have a main step and a post step, and they work only between jobs of the same workflow run. [Usage](../README.md#usage) in the README has a first workflow to run.
 
 ```yaml
 jobs:
@@ -26,8 +26,15 @@ jobs:
     steps:
       - id: tunnel
         uses: dblock/actions-tunnel/join@v0
-      # The service is on 127.0.0.1 at ${{ steps.tunnel.outputs.port-db }}.
+      # The service is on 127.0.0.1 at the port in ${{ fromJSON(steps.tunnel.outputs.ports).db }}.
 ```
+
+## Requirements
+
+- A runner that supports Node.js 24 actions, which is version 2.327.1 or later of the runner, since both actions declare `using: node24`. GitHub-hosted runners qualify. A self-hosted runner needs an update when it is older.
+- The `id-token: write` permission in the host and worker jobs, with `auth: auto` or `oidc`. See [Permissions](#permissions).
+- `ssh` on the host's runner for the default `pinggy` tunnel, which GitHub-hosted runners have. The `bore` tunnel downloads `bore`, which runs on Linux and macOS runners only.
+- Workers may run on Linux, macOS or Windows.
 
 ## How They Work
 
@@ -68,10 +75,19 @@ Join in each job that uses the services. The services appear on `127.0.0.1`, eac
 | `scope`    | `actions-tunnel` | What the channel puts on the wire and in the cache, as in the `scope` input of the host.    |
 | `timeout`  | `600`            | How many seconds to wait for the host to publish its address, which the step fails without. |
 
-| Output           | Description                                                                                                                                                                                                                                |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `ports`          | A JSON object from the name of each joined service to its local port, such as `{"mongo":41234}`.                                                                                                                                           |
-| `port-<service>` | The local port of each joined service, such as `port-mongo`. There is one for each service, and GitHub does not let an action declare it, and actionlint rejects it, so `fromJSON(steps.join.outputs.ports).mongo` is the form that lints. |
+| Output           | Description                                                                                                                                                                                                                                                                     |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ports`          | A JSON object from the name of each joined service to its local port, such as `{"mongo":41234}`.                                                                                                                                                                                |
+| `port-<service>` | The local port of each joined service, such as `port-mongo`. There is one for each service. The action sets it without declaring it in `action.yml`, which actionlint rejects when a workflow reads it, so `fromJSON(steps.tunnel.outputs.ports).mongo` is the form that lints. |
+
+## Options That Are Easy to Confuse
+
+- **`auth` is how jobs prove that they belong to the run.** `auto` uses OIDC tokens, and a key in the Actions cache in pull requests from forks. `oidc` uses tokens alone and fails in those pull requests. `key` uses the key alone and needs no permission. `none` leaves the service open. Example: `auth: key` for a workflow that must run in pull requests from forks, or that you would rather not give `id-token: write`.
+- **`encrypt` is TLS, apart from `auth`.** It is on unless you turn it off, and `auth: none` turns it off too, since there is no gate to speak it. Example: `encrypt: false` to measure the cost of TLS, which `auth: key` does not allow.
+- **`name` ties a `join` to its `host`, and `scope` keeps products apart.** Give each host of a workflow its own `name`, and give its workers the same. Change `scope` only when two products that both use actions-tunnel share a run. Example: a second host with `name: cache` next to the default `tunnel`, and `name: cache` in the `join` of its workers.
+- **`workers` is how many workers to wait for, and `timeout` is how long to wait.** `workers: 3` keeps the host job open until three workers have finished, or `timeout` seconds have passed. Without `workers`, the host job ends, and closes the services, when its last step does. Example: `workers: 3` with `timeout: 1800` for a test run that takes up to half an hour.
+- **A service name is what workers ask for, and a port is where the service listens on the host.** Workers never see the host's port, and get a port of their own on `127.0.0.1`, which can differ in every job. Example: `services: db=5432` makes `ports` hold `{"db":41234}` in a worker, so connect to `fromJSON(steps.tunnel.outputs.ports).db`, not to 5432.
+- **`timeout` means two things.** On `host` it is how long the post step waits for workers, 3600 seconds by default. On `join` it is how long to wait for the host to publish its address, 600 seconds by default.
 
 ## Permissions
 
@@ -79,8 +95,6 @@ Give the host and worker jobs `id-token: write` and `contents: read` when `auth`
 
 ## Limits
 
-- The free Pinggy tunnel closes after an hour, and the services go with it. Jobs that run longer need another tunnel kind, such as a `bore` server of your own.
-- A channel carries TCP between the host and the workers. It has no DNS names, so a service that sends its clients to the host names of other members cannot work through it. A MongoDB replica set is one, and a standalone `mongod`, shared as `mongo=27017`, works.
-- Workers do not reach each other, and nothing outlives the run.
+[Limits](limits.md) says how long a tunnel lasts, what does not work through one, and what to use in pull requests from forks. [Troubleshooting](troubleshooting.md) lists the errors of both actions.
 
 Only the names of the services are published, never their ports.

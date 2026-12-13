@@ -2,51 +2,11 @@
 
 The channel is how the jobs of a run reach a service that one of them runs. GitHub Actions jobs accept no inbound connections, so the host puts a service on its own runner behind a public tunnel, and the channel keeps everyone but the jobs of the run out of it.
 
-The channel holds no code that belongs to a user of the library. The host and the workers use it only through two functions, `hostChannel` and `joinChannel`, which `actions-tunnel` exports.
+The channel holds no code that belongs to a user of the library. The host and the workers use it only through two functions, `hostChannel` and `joinChannel`, which `actions-tunnel` exports. Most workflows use it through the [actions](actions.md).
 
 ## Usage
 
-The host hosts a channel in front of named services, each a local port, and publishes where workers find them:
-
-```ts
-import { actionsKeyCache, hostChannel, parseTunnel } from 'actions-tunnel';
-
-const channel = hostChannel({
-  id: 'database',
-  auth: 'auto',
-  encrypt: true,
-  tunnel: parseTunnel('pinggy'),
-  services: { database: 5432, cache: 6379 },
-  keyCache: actionsKeyCache,
-  cacheAvailable: true,
-  log: console.log,
-  warn: console.warn,
-  hide: (secret) => core.setSecret(secret),
-});
-await channel.reach();
-await channel.publish({ kind: 'postgres' });
-```
-
-A worker joins it with the endpoint that the host published, and connects to the local address that it gets:
-
-```ts
-import {
-  actionsKeyCache,
-  discoverChannelEndpoint,
-  joinChannel,
-  parseChannelEndpoint,
-  pollInterval,
-} from 'actions-tunnel';
-
-const published = await discoverChannelEndpoint('database', 600_000, pollInterval, console.log, parseChannelEndpoint);
-const joined = await joinChannel(published, {
-  id: 'database',
-  keyCache: actionsKeyCache,
-  log: console.log,
-  hide: (secret) => core.setSecret(secret),
-});
-// Connect to joined.services.database and joined.services.cache, each a host and a port on this runner.
-```
+The host hosts a channel in front of named services with `hostChannel`, and publishes where workers find them. A worker joins it with the published endpoint, and connects to the local address that it gets. [Library](library.md) has an example of each and the exported API.
 
 ## Interface
 

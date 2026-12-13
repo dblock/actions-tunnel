@@ -1,0 +1,152 @@
+# Troubleshooting
+
+Each entry below gives a message as the step prints it, what it means, and what to do. Messages that name a service, a port or a number show yours in place of the example. The step log of `host` and `join` also replays the output of the process that holds the channel, which says what it did.
+
+## Host
+
+### The Host Cannot Get an OIDC Token
+
+> The host cannot get an OIDC token, so it runs nothing rather than leave the service open; give the host and worker jobs the id-token: write permission, or set auth to key or none.
+
+The job has no `id-token: write` permission, which `auth: auto` needs outside pull requests from forks. Add `permissions: { contents: read, id-token: write }` to the host and worker jobs, or set `auth: key`. With `auth: oidc` the message says so and only the permission fixes it.
+
+### The Runner Has No Actions Cache
+
+> This runner has no Actions cache to keep a key in, and auth is key, so the host runs nothing rather than leave the service open; set auth to auto, oidc or none.
+
+`auth: key` keeps its key in the Actions cache, which this runner does not offer, as on some GitHub Enterprise Server instances. Use `auth: oidc` with the permission. With `auth: auto` in a pull request from a fork, the host warns that workers connect without proving that they belong to the run, and leaves the service open. Set `auth: oidc` to fail instead.
+
+### The Key Could Not Be Saved
+
+> The host could not save the key that workers prove themselves with in the Actions cache, so it runs nothing rather than leave the service open; set auth to none to run without it.
+
+The cache did not take the key, for example because its quota is used up. Retry, or use `auth: oidc` in runs that can get a token.
+
+### Encryption Is Off With a Key
+
+> Workers prove themselves with a certificate when auth is key, which takes TLS, so the host runs nothing rather than send the traffic in the clear; set encrypt to true, or auth to oidc or none.
+
+`auth: key` and `encrypt: false` do not go together. Remove `encrypt: false`.
+
+### Nothing Listens on the Port
+
+> Nothing listens on port 5432 for the service "db"; start the service before the channel, which waits 60 second(s) for it.
+
+The service did not accept connections within `start-timeout`. Start it in a step before `host`, check that it listens on `127.0.0.1` and on the port that `services` names, and raise `start-timeout` when it starts slowly. A container started with `docker run --publish` can need a few seconds, which the 60 seconds cover.
+
+### The Tunnel Did Not Open
+
+> ssh did not report a public address within 60s.
+
+> ssh exited with 255 before reporting a public address.
+
+> bore exited with 1 before reporting a public address.
+
+The tunnel server did not give an address. The last lines of its output follow the message. Run the job again, since a free server can be busy, or name another server, as in `tunnel: bore://bore.example.com`. The `bore` tunnel runs only on Linux and macOS runners, and says `actions-tunnel cannot run bore on win32 x64; use a Linux runner.` on others.
+
+### A Service Did Not Answer Through the Tunnel
+
+> The service "db" did not answer through the tunnel: ...
+
+The host checks every service through its own tunnel before it publishes the address, and the reason follows the message. A reason such as `Could not reach the service` means that the service stopped, or listens on another address than `127.0.0.1`.
+
+### The Process Did Not Become Ready
+
+> The process that serves the channel stopped before it was ready.
+
+> The process that serves the channel was not ready within 180 second(s).
+
+The detached process failed or hung. The log that the step prints above the message says why. The time is `start-timeout` plus 120 seconds.
+
+### Input Errors
+
+> Input services must list name=port pairs, such as db=5432, cache=6379; "db" is not a name=port pair.
+
+> Input auth must be auto, oidc, key or none, not "x".
+
+> Input tunnel must be a kind or kind://server, not "x"; the kinds are pinggy, bore.
+
+> Input workers must be a whole number of at least 1, not "0".
+
+> The scope of a channel must be lower case words joined by hyphens, not "X".
+
+A bad input fails the step before anything starts, and the message says what it expects. Service names and `name` are lower case letters and digits joined by hyphens, ports are 1 to 65535, and `workers` and the timeouts are whole numbers of at least 1.
+
+### Fewer Workers Than Expected
+
+> Only 2 of 3 worker(s) were done when the host stopped.
+
+This is a warning, and it does not fail the job. The host waited for its `timeout`. A worker job failed before its `join` step started, which leaves no sign that it is done, or `workers` is more than the number of workers. Lower `timeout` to make the host give up sooner.
+
+### Tunnels Close Before the Timeout
+
+> Free pinggy tunnels close after 60 minutes, so the workers lose the services if they run longer.
+
+A warning, when the host waits for workers for longer than the tunnel lasts. See [Limits](limits.md#how-long-a-tunnel-lasts).
+
+## Worker
+
+### The Host Never Published
+
+> The host did not publish tunnel-endpoint-1 within 600 second(s); check that a host with the same name runs in this workflow.
+
+The worker waited for its `timeout` and found no host. Check that the `name` of `join` matches the `name` of `host`, that the host job exists in the same run and attempt, and that it started within the timeout, since jobs may start in any order. Raise `timeout` when runners queue for long.
+
+### The Host Failed
+
+> The host failed: ...
+
+The host could not open the channel and told its workers. The reason that follows is the host's own message, so read the host's log, and this page under Host.
+
+### The Host Has No Such Service
+
+> The host publishes no service "mongo"; its services are db, cache.
+
+The `services` input of `join` names a service that the host does not share. Use the names on the left of `=` in the host's `services`.
+
+### The Host Refused the Connection
+
+> The host refused the connection: ...
+
+The gate did not accept the job, and gives the reason:
+
+- `The token is for another run.`, `another attempt of the run.` or `another repository.`: the worker belongs to a different run than the host, as when only some jobs were re-run. Run all jobs again.
+- `The token is not valid: ...`: the token has expired or has another issuer.
+- `The host has no service "x"; its services are ...`: the service name is wrong.
+- `Could not reach the service: ...`: the service on the host stopped.
+
+### The Job Cannot Get a Token
+
+> This job cannot get an OIDC token to prove that it belongs to the run; give it the id-token: write permission.
+
+The worker job lacks `permissions: id-token: write`, which `auth: auto` needs outside pull requests from forks.
+
+### The Key Cannot Be Restored
+
+> This worker could not restore the key that the host saved in the Actions cache to prove that it belongs to the run.
+
+The host used `auth: key`, or `auto` in a pull request from a fork, and the worker could not read the key from the Actions cache. The worker must be in the same run and attempt, and the host must have saved the key before it published its address. The worker tries five times, two seconds apart.
+
+### The Host Does Not Greet as a Gate
+
+> The host did not greet this worker as a gate of actions-tunnel version 3 does.
+
+The host runs another release of actions-tunnel or another `scope`. Use the same release and the same `scope` in `host` and `join`, as in `dblock/actions-tunnel/host@v0` and `join@v0`.
+
+### The Host Closes the Connection
+
+> The host closed the connection before it greeted this worker, which it does when it does not accept the certificate of this job, which has none.
+
+The gate checks the certificate of every worker when the host uses a key. The worker did not present the right one, which is a worker of another run, or with another `scope`.
+
+### The Certificate Is Not the Host's
+
+> Could not open an encrypted connection to the host: the service's certificate is not the one that the host published, so someone may be in the middle of the connection.
+
+The worker trusts only the certificate that the host published in its endpoint. The tunnel, or something on the path to it, answered with another one. Run the job again, and report it if it persists.
+
+### The Handshake Takes Too Long
+
+> The handshake took longer than 10 second(s).
+
+The host did not answer a line of the handshake in time. The host's job may have ended, or its tunnel may have closed after 60 minutes. Look at the host's log.
