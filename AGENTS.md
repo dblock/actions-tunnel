@@ -6,8 +6,8 @@ actions-tunnel lets the jobs of one GitHub Actions workflow run share a few TCP 
 
 ## Layout
 
-- `src` holds the code, and `src/index.ts` is the public entry point of the package.
-- `test` holds the Vitest tests, one file per source file or behavior.
+- `src` holds the code, and `src/index.ts` is the public entry point of the package. `channel.ts` has `hostChannel` and `joinChannel`, `gate.ts` the gate and the passage, `certificate.ts`, `key.ts` and `oidc.ts` how jobs prove themselves, `endpoint.ts` and `artifacts.ts` the published endpoint, and `tunnels` the tunnel kinds.
+- `test` holds the Vitest tests, one file per source file or behavior. `test/helpers/service.ts` is the small TCP service that the tests put behind a gate.
 - `.github/workflows` holds the Test, Lint and Package workflows, in title case, each in a file of its own.
 
 ## Invariants

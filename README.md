@@ -8,11 +8,58 @@ GitHub Actions jobs accept no inbound connections. This project puts a service t
 
 ## Installation
 
-Not implemented yet. The package and the two actions, `host` and `join`, arrive in the next pull requests.
+```sh
+npm install actions-tunnel
+```
+
+The package needs Node.js 24 or later. The `host` and `join` actions that wrap it are still to come.
 
 ## Usage
 
-Not implemented yet.
+The host puts a local service behind a channel and publishes where workers find it. A job of the same run joins the channel and gets a local address.
+
+```ts
+import {
+  actionsKeyCache,
+  discoverChannelEndpoint,
+  hostChannel,
+  joinChannel,
+  parseChannelEndpoint,
+  parseTunnel,
+  pollInterval,
+} from 'actions-tunnel';
+
+// In the job that runs the service on port 5432.
+const channel = hostChannel({
+  id: 'database',
+  auth: 'auto',
+  encrypt: true,
+  tunnel: parseTunnel('pinggy'),
+  port: 5432,
+  keyCache: actionsKeyCache,
+  cacheAvailable: true,
+  log: console.log,
+  warn: console.warn,
+  hide: (secret) => console.log(`::add-mask::${secret}`),
+});
+await channel.reach();
+await channel.publish();
+
+// In the other jobs of the run.
+const published = await discoverChannelEndpoint('database', 600_000, pollInterval, console.log, parseChannelEndpoint);
+const joined = await joinChannel(published, {
+  id: 'database',
+  keyCache: actionsKeyCache,
+  log: console.log,
+  hide: (secret) => console.log(`::add-mask::${secret}`),
+});
+// Connect to joined.endpoint.host and joined.endpoint.port.
+```
+
+## Documentation
+
+- [Channel](docs/channel.md): the interface, the endpoint, the scope, compatibility and lifetime.
+- [Security](docs/security.md): what the gate protects, how jobs prove themselves, and encryption.
 
 ## Contributing
 

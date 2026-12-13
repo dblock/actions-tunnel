@@ -1,0 +1,103 @@
+import { describe, expect, it } from 'vitest';
+import {
+  artifactName,
+  HostFailedError,
+  discoverChannelEndpoint,
+  parseChannelEndpoint,
+  pollInterval,
+  publishChannelEndpoint,
+  publishFailure,
+} from '../src/endpoint.js';
+import { MemoryArtifacts } from './helpers/artifacts.js';
+
+describe('the channel endpoint', () => {
+  it('names the artifact after the host and the run attempt', () => {
+    expect(artifactName('actions-tunnel', '2')).toBe('actions-tunnel-endpoint-2');
+  });
+
+  it('carries the strings that its user adds, beside its own fields', async () => {
+    const artifacts = new MemoryArtifacts();
+    await publishChannelEndpoint(
+      'cache',
+      { host: 'bore.pub', port: 41234 },
+      'key',
+      undefined,
+      { purpose: 'demo', note: 'hello' },
+      artifacts.client(),
+    );
+    const published = JSON.parse([...artifacts.artifacts.get('cache-endpoint-1')!.files.values()][0]!) as object;
+    expect(published).toEqual({ purpose: 'demo', note: 'hello', host: 'bore.pub', port: 41234, auth: 'key' });
+
+    const found = await discoverChannelEndpoint(
+      'cache',
+      1_000,
+      10,
+      () => undefined,
+      parseChannelEndpoint,
+      artifacts.client(),
+    );
+    expect(found).toEqual({ host: 'bore.pub', port: 41234, auth: 'key', extra: { purpose: 'demo', note: 'hello' } });
+  });
+
+  it('keeps the fields of the channel out of what its user adds, and ignores what is not a string', () => {
+    const text = JSON.stringify({ host: 'h', port: 1, auth: 'none', purpose: 'demo', count: 3, nested: { a: 'b' } });
+    expect(parseChannelEndpoint(text)).toEqual({ host: 'h', port: 1, auth: 'none', extra: { purpose: 'demo' } });
+  });
+
+  it('holds nothing that belongs to a user of the library: it publishes and finds an endpoint with no extra at all', async () => {
+    const artifacts = new MemoryArtifacts();
+    await publishChannelEndpoint('bare', { host: 'h', port: 2 }, 'oidc', undefined, undefined, artifacts.client());
+    const found = await discoverChannelEndpoint(
+      'bare',
+      1_000,
+      10,
+      () => undefined,
+      parseChannelEndpoint,
+      artifacts.client(),
+    );
+    expect(found).toEqual({ host: 'h', port: 2, auth: 'oidc', extra: {} });
+  });
+
+  it('lets its user reject what it finds, and keeps looking only for an artifact that is not there yet', async () => {
+    const artifacts = new MemoryArtifacts();
+    await publishChannelEndpoint('picky', { host: 'h', port: 2 }, 'none', undefined, {}, artifacts.client());
+    const lines: string[] = [];
+    const parse = (text: string) => {
+      const value = parseChannelEndpoint(text);
+      if (value.extra.purpose === undefined) throw new Error('No purpose.');
+      return value;
+    };
+    await expect(
+      discoverChannelEndpoint('picky', 100, 10, (line) => lines.push(line), parse, artifacts.client()),
+    ).rejects.toThrow('The host did not publish picky-endpoint-1 within 0 second(s)');
+    expect(lines).toContain('Could not read picky-endpoint-1: No purpose.');
+  });
+
+  it('fails at once with the error that the host published', async () => {
+    const artifacts = new MemoryArtifacts();
+    await publishFailure('broken', 'docker run failed.', artifacts.client());
+    await expect(
+      discoverChannelEndpoint('broken', 60_000, 10, () => undefined, parseChannelEndpoint, artifacts.client()),
+    ).rejects.toThrow(HostFailedError);
+  });
+
+  it('rejects an endpoint that holds no address, an unknown way in, or a certificate that is not one', () => {
+    for (const value of [
+      { port: 1, auth: 'none' },
+      { host: 'h', port: '1', auth: 'none' },
+      { host: 'h', port: 1, auth: 'password' },
+      { host: 'h', port: 1, auth: 'key', cert: 'not a certificate' },
+      { host: 'h', port: 1, auth: 'key', cert: 7 },
+    ]) {
+      expect(() => parseChannelEndpoint(JSON.stringify(value))).toThrow(
+        /^The endpoint artifact holds no endpoint: \{.*\}$/,
+      );
+    }
+  });
+
+  it('waits a second between checks in the first minute, then five', () => {
+    expect(pollInterval(0)).toBe(1_000);
+    expect(pollInterval(59_999)).toBe(1_000);
+    expect(pollInterval(60_000)).toBe(5_000);
+  });
+});
