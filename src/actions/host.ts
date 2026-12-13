@@ -44,7 +44,7 @@ const input = (name: string) => core.getInput(name);
 export function readHostInputs(): HostInputs {
   const tunnel = input('tunnel').trim() || 'pinggy';
   parseTunnel(tunnel);
-  const timeoutSeconds = parseSeconds('timeout', input('timeout'), 3600);
+  const timeoutSeconds = parseSeconds('timeout', input('timeout'), 900);
   return {
     name: parseName(input('name')),
     services: parseServices(input('services')),

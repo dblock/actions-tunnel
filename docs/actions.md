@@ -48,19 +48,19 @@ Both actions hide the key, the tokens and the certificate's private key from the
 
 Share the services with the `host` action in a job after the steps that start them. The services must listen on their ports on the job's runner, and the host waits for them to start.
 
-| Input           | Default          | Description                                                                                                                                                                                                                           |
-| --------------- | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `services`      | Required         | The services to share, as `name=port` pairs separated by commas or new lines, such as `mongo=27017, cache=6379`. A name is lower case letters and digits joined by hyphens.                                                           |
-| `name`          | `tunnel`         | How workers find this host, which the `name` input of their `join` must match. Give each host of a workflow a name of its own. It is validated like the name of a service.                                                            |
-| `auth`          | `auto`           | How jobs prove that they belong to the run: `auto`, `oidc`, `key` or `none`, as [Security](security.md) says.                                                                                                                         |
-| `encrypt`       | `true`           | Whether the traffic is encrypted with TLS. `false` leaves it plain, which `auth: key` does not allow.                                                                                                                                 |
-| `tunnel`        | `pinggy`         | How to expose the services: `pinggy`, whose free tunnels close after 60 minutes, or `bore`, optionally with a server, such as `bore://bore.example.com`.                                                                              |
-| `scope`         | `actions-tunnel` | What the channel puts on the wire and in the cache, which `join` must share.                                                                                                                                                          |
-| `allow`         | None             | GitHub logins, separated by commas or new lines, whose ssh keys may also connect from outside the run, as [Security](security.md#people-outside-the-run) says. It takes TLS, so it does not go with `encrypt: false` or `auth: none`. |
-| `workers`       | None             | How many workers the post step waits to be done. Without it, the post step does not wait, and closes the channel when the job ends.                                                                                                   |
-| `hold`          | `0`              | How many minutes the post step keeps the services open after the workers are done, from 0 to 60 and not more than `timeout`. `0` closes them at once. See [Holding a Run](#holding-a-run).                                            |
-| `timeout`       | `3600`           | How many seconds the post step waits for the workers. It warns, and does not fail the job, when fewer than `workers` are done.                                                                                                        |
-| `start-timeout` | `60`             | How many seconds the services have to start listening. The step fails with the service and its port when one does not.                                                                                                                |
+| Input           | Default          | Description                                                                                                                                                                                                                                                           |
+| --------------- | ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `services`      | Required         | The services to share, as `name=port` pairs separated by commas or new lines, such as `mongo=27017, cache=6379`. A name is lower case letters and digits joined by hyphens.                                                                                           |
+| `name`          | `tunnel`         | How workers find this host, which the `name` input of their `join` must match. Give each host of a workflow a name of its own. It is validated like the name of a service.                                                                                            |
+| `auth`          | `auto`           | How jobs prove that they belong to the run: `auto`, `oidc`, `key` or `none`, as [Security](security.md) says.                                                                                                                                                         |
+| `encrypt`       | `true`           | Whether the traffic is encrypted with TLS. `false` leaves it plain, which `auth: key` does not allow.                                                                                                                                                                 |
+| `tunnel`        | `pinggy`         | How to expose the services: `pinggy`, whose free tunnels close after 60 minutes, or `bore`, optionally with a server, such as `bore://bore.example.com`.                                                                                                              |
+| `scope`         | `actions-tunnel` | What the channel puts on the wire and in the cache, which `join` must share.                                                                                                                                                                                          |
+| `allow`         | None             | GitHub logins, separated by commas or new lines, whose ssh keys may also connect from outside the run, as [Security](security.md#people-outside-the-run) says. It takes TLS, so it does not go with `encrypt: false` or `auth: none`.                                 |
+| `workers`       | None             | How many workers the post step waits to be done. Without it, the post step does not wait, and closes the channel when the job ends.                                                                                                                                   |
+| `hold`          | `0`              | How many minutes the post step keeps the services open after the workers are done, from 0 to 60 and not more than `timeout`, which is 15 minutes by default, so a longer hold needs a higher `timeout`. `0` closes them at once. See [Holding a Run](#holding-a-run). |
+| `timeout`       | `900`            | How many seconds the post step waits for the workers. It warns, and does not fail the job, when fewer than `workers` are done.                                                                                                                                        |
+| `start-timeout` | `60`             | How many seconds the services have to start listening. The step fails with the service and its port when one does not.                                                                                                                                                |
 
 | Output    | Description                                                    |
 | --------- | -------------------------------------------------------------- |
@@ -75,7 +75,7 @@ Join in each job that uses the services. The services appear on `127.0.0.1`, eac
 | `name`     | `tunnel`         | The name of the host, as in the `name` input of its `host`.                                 |
 | `services` | All of them      | The services to join, as names separated by commas or new lines.                            |
 | `scope`    | `actions-tunnel` | What the channel puts on the wire and in the cache, as in the `scope` input of the host.    |
-| `timeout`  | `600`            | How many seconds to wait for the host to publish its address, which the step fails without. |
+| `timeout`  | `300`            | How many seconds to wait for the host to publish its address, which the step fails without. |
 
 | Output           | Description                                                                                                                                                                                                                                                                     |
 | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -91,7 +91,7 @@ Join in each job that uses the services. The services appear on `127.0.0.1`, eac
 - **`workers` is how many workers to wait for, and `timeout` is how long to wait.** `workers: 3` keeps the host job open until three workers have finished, or `timeout` seconds have passed. Without `workers`, the host job ends, and closes the services, when its last step does. Example: `workers: 3` with `timeout: 1800` for a test run that takes up to half an hour.
 - **A service name is what workers ask for, and a port is where the service listens on the host.** Workers never see the host's port, and get a port of their own on `127.0.0.1`, which can differ in every job. Example: `services: db=5432` makes `ports` hold `{"db":41234}` in a worker, so connect to `fromJSON(steps.tunnel.outputs.ports).db`, not to 5432.
 - **`hold` is how long to stay after the work, and `workers` and `timeout` are how long to wait for it.** The post step first waits for `workers`, up to `timeout`, and then holds the services open for up to `hold` minutes, so that a person can connect to a failed run. Example: `hold: 30` keeps the services for half an hour after the last worker leaves.
-- **`timeout` means two things.** On `host` it is how long the post step waits for workers, 3600 seconds by default. On `join` it is how long to wait for the host to publish its address, 600 seconds by default.
+- **`timeout` means two things.** On `host` it is how long the post step waits for workers, 900 seconds, which is 15 minutes, by default. On `join` it is how long to wait for the host to publish its address, 300 seconds, which is 5 minutes, by default.
 
 ## Holding a Run
 
@@ -113,6 +113,8 @@ jobs:
           workers: 1
           # Hold the services for 30 minutes in a run that was re-run with debug logging.
           hold: ${{ runner.debug && 30 || 0 }}
+          # A hold cannot be longer than the timeout, which is 900 seconds unless set.
+          timeout: 1800
 ```
 
 ## Permissions

@@ -65,7 +65,7 @@ describe('the host action', () => {
       allow: [],
       startTimeoutSeconds: 60,
       workers: undefined,
-      timeoutSeconds: 3600,
+      timeoutSeconds: 900,
       holdMinutes: 0,
     });
     actionEnv({
@@ -199,7 +199,7 @@ describe('the join action', () => {
       name: 'tunnel',
       services: undefined,
       scope: 'actions-tunnel',
-      timeoutSeconds: 600,
+      timeoutSeconds: 300,
     });
     actionEnv({ name: 'my-db', services: 'echo, cache', scope: 'other', timeout: '30' });
     expect(readJoinInputs()).toEqual({

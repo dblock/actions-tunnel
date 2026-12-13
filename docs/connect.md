@@ -35,6 +35,7 @@ jobs:
           services: db=5432
           allow: dblock
           hold: ${{ inputs.hold || 0 }}
+          timeout: 1800
       - run: npm test
       - if: failure()
         run: echo "Connect with npx actions-tunnel connect ${{ github.repository }} --run ${{ github.run_id }}"

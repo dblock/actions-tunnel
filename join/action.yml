@@ -16,7 +16,7 @@ inputs:
     default: actions-tunnel
   timeout:
     description: How long to wait for the host to publish its address, in seconds.
-    default: '600'
+    default: '300'
 outputs:
   ports:
     description: A JSON object from the name of each joined service to its local port, such as {"mongo":41234}.

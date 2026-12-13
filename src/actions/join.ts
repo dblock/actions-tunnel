@@ -31,7 +31,7 @@ export function readJoinInputs(): JoinSettings {
     name: parseName(input('name')),
     services: parseServiceNames(input('services')),
     scope: checkScope(input('scope').trim() || DEFAULT_SCOPE),
-    timeoutSeconds: parseSeconds('timeout', input('timeout'), 600),
+    timeoutSeconds: parseSeconds('timeout', input('timeout'), 300),
   };
 }
 

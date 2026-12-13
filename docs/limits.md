@@ -46,7 +46,7 @@ The key needs the Actions cache. A runner without one, as on some GitHub Enterpr
 ## Other Limits
 
 - **A host job needs `workers`, or its last step ends it.** Without `workers`, the post step of `host` does not wait, and closes the services when the job ends.
-- **A worker that never starts its `join` step is not counted.** The host then waits for its `timeout`, which is an hour by default, so lower it for short runs.
+- **A worker that never starts its `join` step is not counted.** The host then waits for its `timeout`, which is 15 minutes by default. Lower it for short runs.
 - **Re-run all jobs together.** The address and the markers of finished workers belong to one attempt of the run. A worker in a later attempt does not find a host from an earlier one.
 - **The host's address is an artifact.** It is public to everyone who can read the run, kept for a day, and holds no secret. The host publishes service names and never ports.
 - **Host and workers use the same release.** [Channel](channel.md#compatibility) says what changes between releases.
