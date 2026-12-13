@@ -23,6 +23,7 @@
     "node": ">=24"
   },
   "scripts": {
+    "prepare": "tsc -p tsconfig.build.json",
     "build": "tsc -p tsconfig.build.json && node build.mjs",
     "test": "vitest run --coverage",
     "lint": "npm run lint:code && npm run lint:docs",

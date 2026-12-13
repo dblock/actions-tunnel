@@ -9,7 +9,8 @@ Install Node.js 24 or later, then run these from the checkout.
 - `npm ci` installs the dependencies from the lockfile.
 - `npm test` runs the unit tests with coverage, which prints per-file line and branch numbers and writes `coverage/lcov.info`.
 - `npm run lint` checks types, code style, formatting, and the Markdown documentation, including title-case headings, one line per paragraph, links, spelling and unreachable pages.
-- `npm run build` compiles the package to `dist`.
+- `npm run build` compiles the package to `dist` and bundles the actions.
+- `npm ci` and `npm install` also compile the package to `dist`, through the `prepare` script, so that another project can depend on a Git commit, such as `github:dblock/actions-tunnel#<sha>`, until a release exists.
 - `npm run package:check` installs the packed archive into an empty consumer and imports it, as the Package workflow and the release do. It uses the archive in `PACKAGE_ARCHIVE`, and packs one when it is unset.
 - `npm run format` fixes what the formatters can.
 
