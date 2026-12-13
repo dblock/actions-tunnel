@@ -25,8 +25,10 @@ The tunnel, the gate, the encryption and the passage make a private channel betw
 - **Passage.** Workers connect through a passage on their own runner that answers the gate for them, with one local port for each service that they join. Each connection goes through the gate on its own, so one service failing does not close another. The host checks its own tunnel through a passage to every service before it publishes the address, so workers only ever see an address that worked.
 - **Scope.** The channel's names on the wire and in the run's cache, which are the first word of the gate's greeting, the audience of OIDC tokens, the key's cache entry and path, and the name in the certificate, come from its scope, `actions-tunnel` unless the host and the workers are given another.
 
-[Channel](docs/channel.md) says what stays the same between releases, and [Security](docs/security.md) says what the gate protects and how the handshake works.
+- **Actions.** A step ends when its process does, but a channel has to stay open for the rest of the job. So the main step of `host` starts a detached process that serves the channel and waits until it is ready, and the post step is where the host waits: it counts the markers that finished workers leave, up to a timeout, and stops the process. The `join` action does the same for a worker, and its post step leaves the marker. The steps and the process talk through three files in the runner's temporary directory, and the actions are bundled with esbuild from `src`, so a workflow runs them without installing anything.
+
+[Actions](docs/actions.md) lists their inputs, [Channel](docs/channel.md) says what stays the same between releases, and [Security](docs/security.md) says what the gate protects and how the handshake works.
 
 ## Status
 
-The package holds the channel and the tunnels, which [bored-ci](https://github.com/dblock/bored-ci) uses to share a service between its jobs. The `host` and `join` actions that wrap it are still to come.
+The package holds the channel, the tunnels and the lifecycle of a channel that outlives its step, which [bored-ci](https://github.com/dblock/bored-ci) uses to share a service between its jobs. The `host` and `join` actions wrap it for workflows.

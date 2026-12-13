@@ -7,7 +7,7 @@ import paragraph from 'eslint-plugin-markdown-preferences-paragraph';
 import proseSpellcheck from 'eslint-plugin-prose-spellcheck';
 
 export default [
-  { ignores: ['node_modules', 'coverage', 'dist'] },
+  { ignores: ['node_modules', 'coverage', '**/dist'] },
   {
     files: ['**/*.md'],
     plugins: {

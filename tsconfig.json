@@ -11,5 +11,5 @@
     "allowImportingTsExtensions": true,
     "types": ["node"]
   },
-  "include": ["src", "test", "*.mjs", "*.ts"]
+  "include": ["src", "test", "entries", "*.mjs", "*.ts"]
 }

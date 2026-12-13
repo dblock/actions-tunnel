@@ -1,0 +1,41 @@
+name: actions-tunnel Host
+description: Shares TCP services that run in this job with the other jobs of the workflow run, through a gated, encrypted tunnel.
+author: dblock
+branding:
+  icon: share-2
+  color: purple
+inputs:
+  services:
+    description: The services to share, as name=port pairs separated by commas or new lines, such as mongo=27017, cache=6379. A name is lower case letters and digits joined by hyphens, and the port is where the service listens on this runner.
+    required: true
+  name:
+    description: How workers find this host, which the name input of their join action must match. To run more than one host in a workflow, give each its own name.
+    default: tunnel
+  auth:
+    description: How jobs prove that they belong to the run before they reach a service. auto uses GitHub OIDC tokens, which take the id-token permission, and in pull requests from forks a key that the host saves in the Actions cache. oidc uses OIDC tokens alone. key uses the key alone. none leaves the services open.
+    default: auto
+  encrypt:
+    description: Whether the traffic is encrypted with TLS, with a certificate that the host makes for the run, so that whoever runs the tunnel cannot read or change it. false leaves the traffic plain, which auth key does not allow.
+    default: 'true'
+  tunnel:
+    description: How to expose the services, pinggy (an ssh tunnel through Pinggy's free TCP tunnels, which close after 60 minutes) or bore, optionally with a server, such as bore://bore.example.com.
+    default: pinggy
+  scope:
+    description: What the channel puts on the wire and in the run's cache, which the join action must share. Change it only to keep two products in one run apart.
+    default: actions-tunnel
+  workers:
+    description: How many workers the post step waits to be done before it stops the host, which is at the end of the job. Without it, the post step does not wait.
+    required: false
+  timeout:
+    description: How long the post step waits for the workers, in seconds.
+    default: '3600'
+  start-timeout:
+    description: How long the services have to start listening, in seconds. The host fails when one does not.
+    default: '60'
+outputs:
+  address:
+    description: The public host and port of the tunnel, which is not a secret.
+runs:
+  using: node24
+  main: dist/main.mjs
+  post: dist/post.mjs

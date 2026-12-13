@@ -1,4 +1,6 @@
 node_modules/
 /dist/
+host/dist/
+join/dist/
 coverage/
 *.tgz

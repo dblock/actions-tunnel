@@ -6,7 +6,8 @@ actions-tunnel lets the jobs of one GitHub Actions workflow run share a few TCP 
 
 ## Layout
 
-- `src` holds the code, and `src/index.ts` is the public entry point of the package. `channel.ts` has `hostChannel` and `joinChannel`, `gate.ts` the gate and the passage, `certificate.ts`, `key.ts` and `oidc.ts` how jobs prove themselves, `endpoint.ts` and `artifacts.ts` the published endpoint, and `tunnels` the tunnel kinds.
+- `src` holds the code, and `src/index.ts` is the public entry point of the package. `channel.ts` has `hostChannel` and `joinChannel`, `gate.ts` the gate and the passage, `certificate.ts`, `key.ts` and `oidc.ts` how jobs prove themselves, `endpoint.ts` and `artifacts.ts` the published endpoint, and `tunnels` the tunnel kinds. `detached.ts`, `host.ts` and `join.ts` hold the lifecycle of a channel that outlives its step, `action-inputs.ts` parses the inputs of the actions, and `src/actions` holds what each action's steps do.
+- `host` and `join` hold `action.yml` of the two actions, and `entries` the small scripts that esbuild bundles into `host/dist` and `join/dist`, which are not committed. `build.mjs` makes the bundles, and `docs/actions.md` documents every input and output.
 - `test` holds the Vitest tests, one file per source file or behavior. `test/helpers/service.ts` is the small TCP service that the tests put behind a gate.
 - `.github/workflows` holds the Test, Lint and Package workflows, in title case, each in a file of its own.
 
@@ -15,6 +16,8 @@ actions-tunnel lets the jobs of one GitHub Actions workflow run share a few TCP 
 - Nothing that identifies a job to the gate, such as a private key, an OIDC token or the contents of the Actions cache entry, is ever logged or published. Hide secrets with `core.setSecret`, one call per line for a multi-line value.
 - The tunnel's operator sees only TLS. Workers pin the host's per-run certificate and accept no other, whatever the tunnel's host is called.
 - The gate admits only the jobs of the same run. A change to the handshake that an older gate or passage cannot follow raises the version in the gate's greeting and says so in the documentation.
+- The actions never print the key, a token or the certificate's private key, and hide each line of one with `core.setSecret`. The detached process writes its output to a file that the steps print, with secrets hidden.
+- The post step of `host` is where the host waits for its workers, and the post step of `join` leaves the marker that the host counts, even when the worker failed. Keep `action.yml` and `docs/actions.md` in step, which a test checks.
 - The library holds no code that belongs to a user of it, such as a queue.
 - Dependencies are the latest stable releases, pinned exactly in `package.json`, and the types follow the oldest supported Node.js. A lower version needs a documented compatibility reason.
 

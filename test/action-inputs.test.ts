@@ -1,0 +1,73 @@
+import { describe, expect, it } from 'vitest';
+import { parseName, parseSeconds, parseServiceNames, parseServices, parseWorkers } from '../src/action-inputs.js';
+
+describe('parseServices', () => {
+  it('reads name=port pairs separated by commas, new lines or both', () => {
+    expect(parseServices('mongo=27017, cache=6379')).toEqual({ mongo: 27017, cache: 6379 });
+    expect(parseServices('mongo = 27017\n\ncache=6379,\n')).toEqual({ mongo: 27017, cache: 6379 });
+    expect(parseServices('db-1=1')).toEqual({ 'db-1': 1 });
+  });
+
+  it.each([
+    ['', 'it is empty'],
+    [' , \n', 'it is empty'],
+    ['mongo', '"mongo" is not a name=port pair'],
+    ['mongo=1=2', '"mongo=1=2" is not a name=port pair'],
+    ['Mongo=27017', '"Mongo" is not a service name, which is lower case letters and digits joined by hyphens'],
+    ['=27017', '"" is not a service name, which is lower case letters and digits joined by hyphens'],
+    ['mongo=abc', '"abc" is not a port from 1 to 65535'],
+    ['mongo=0', '"0" is not a port from 1 to 65535'],
+    ['mongo=65536', '"65536" is not a port from 1 to 65535'],
+    ['mongo=', '"" is not a port from 1 to 65535'],
+    ['mongo=1,mongo=2', '"mongo" is listed twice'],
+  ])('rejects "%s" with a full sentence', (value, reason) => {
+    expect(() => parseServices(value)).toThrow(
+      `Input services must list name=port pairs, such as db=5432, cache=6379; ${reason}.`,
+    );
+  });
+});
+
+describe('parseName', () => {
+  it('reads a name like the name of a service, and falls back to tunnel', () => {
+    expect(parseName('')).toBe('tunnel');
+    expect(parseName('  ')).toBe('tunnel');
+    expect(parseName(' my-db ')).toBe('my-db');
+    expect(parseName('', 'other')).toBe('other');
+  });
+
+  it('rejects a name that a service could not have', () => {
+    expect(() => parseName('My DB')).toThrow(
+      'Input name must be lower case letters and digits joined by hyphens, not "My DB".',
+    );
+  });
+});
+
+describe('parseServiceNames', () => {
+  it('reads a list of names, once each, or nothing for all of them', () => {
+    expect(parseServiceNames('')).toBeUndefined();
+    expect(parseServiceNames(' , ')).toBeUndefined();
+    expect(parseServiceNames('mongo, cache\nmongo')).toEqual(['mongo', 'cache']);
+  });
+
+  it('rejects a name that a service could not have', () => {
+    expect(() => parseServiceNames('mongo, No Good')).toThrow(
+      'The name of a service must be lower case letters and digits joined by hyphens, not "No Good".',
+    );
+  });
+});
+
+describe('parseWorkers and parseSeconds', () => {
+  it('read whole numbers, and an empty workers input means not to wait', () => {
+    expect(parseWorkers('')).toBeUndefined();
+    expect(parseWorkers(' 3 ')).toBe(3);
+    expect(parseSeconds('timeout', '', 3600)).toBe(3600);
+    expect(parseSeconds('timeout', '90', 3600)).toBe(90);
+  });
+
+  it.each(['0', '-1', '1.5', 'many', '99999999999999999999'])('reject %s', (value) => {
+    expect(() => parseWorkers(value)).toThrow(`Input workers must be a whole number of at least 1, not "${value}".`);
+    expect(() => parseSeconds('timeout', value, 1)).toThrow(
+      `Input timeout must be a whole number of at least 1, not "${value}".`,
+    );
+  });
+});

@@ -1,0 +1,26 @@
+name: actions-tunnel Join
+description: Reaches the TCP services that the host action of the same workflow run shares, on ports of this runner.
+author: dblock
+branding:
+  icon: share-2
+  color: purple
+inputs:
+  name:
+    description: The name of the host, as in the name input of its host action.
+    default: tunnel
+  services:
+    description: The services to join, as names separated by commas or new lines. Without it, the worker joins every service that the host shares.
+    required: false
+  scope:
+    description: What the channel puts on the wire and in the run's cache, as in the scope input of the host action.
+    default: actions-tunnel
+  timeout:
+    description: How long to wait for the host to publish its address, in seconds.
+    default: '600'
+outputs:
+  ports:
+    description: A JSON object from the name of each joined service to its local port, such as {"mongo":41234}.
+runs:
+  using: node24
+  main: dist/main.mjs
+  post: dist/post.mjs

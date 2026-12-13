@@ -37,3 +37,121 @@ jobs:
         uses: coverallsapp/github-action@v2
         with:
           file: coverage/lcov.info
+
+  # The host shares an echo service, and the workers of the same run, one on each system, reach it through the public
+  # tunnel. The jobs run in parallel, and each worker waits for the host to publish.
+  host:
+    name: Actions Host
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Build Actions
+        run: npm ci && npm run build
+      - name: Start Echo Service
+        run: nohup node .github/scripts/echo-server.mjs 7777 > echo.log 2>&1 &
+      - name: Host
+        uses: ./host
+        with:
+          name: actions-oidc
+          services: echo=7777
+          auth: auto
+          workers: 3
+          timeout: 900
+
+  workers:
+    name: Actions Workers (${{ matrix.entry.os }})
+    runs-on: ${{ matrix.entry.os }}
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write
+    strategy:
+      fail-fast: false
+      matrix:
+        entry:
+          - { os: ubuntu-latest }
+          - { os: macos-latest }
+          - { os: windows-latest }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Build Actions
+        run: npm ci && npm run build
+      - name: Join
+        id: tunnel
+        uses: ./join
+        with:
+          name: actions-oidc
+      - name: Check Echo Service
+        run: node .github/scripts/echo-client.mjs
+        env:
+          PORT: ${{ fromJSON(steps.tunnel.outputs.ports).echo }}
+
+  # The host with auth key and no id-token permission, as in a pull request from a fork, whose jobs get no OIDC tokens:
+  # the jobs prove themselves with the key that the host saves in the Actions cache, which restores on every system.
+  host-key:
+    name: Key Actions Host
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Build Actions
+        run: npm ci && npm run build
+      - name: Start Echo Service
+        run: nohup node .github/scripts/echo-server.mjs 7777 > echo.log 2>&1 &
+      - name: Host
+        uses: ./host
+        with:
+          name: actions-key
+          services: echo=7777
+          auth: key
+          workers: 3
+          timeout: 900
+
+  workers-key:
+    name: Key Actions Workers (${{ matrix.entry.os }})
+    runs-on: ${{ matrix.entry.os }}
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        entry:
+          - { os: ubuntu-latest }
+          - { os: macos-latest }
+          - { os: windows-latest }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Build Actions
+        run: npm ci && npm run build
+      - name: Join
+        id: tunnel
+        uses: ./join
+        with:
+          name: actions-key
+      - name: Check Echo Service
+        run: node .github/scripts/echo-client.mjs
+        env:
+          PORT: ${{ fromJSON(steps.tunnel.outputs.ports).echo }}

@@ -1,0 +1,67 @@
+import { checkServiceName, isServiceName } from './scope.js';
+
+// The inputs of the host and join actions, parsed as pure functions so that a bad one fails with a clear sentence
+// before anything starts.
+
+function entries(value: string): string[] {
+  return value
+    .split(/[,\n]/)
+    .map((entry) => entry.trim())
+    .filter((entry) => entry !== '');
+}
+
+// Reads the services of the host, as name=port pairs separated by commas or new lines.
+export function parseServices(value: string): Record<string, number> {
+  const invalid = (reason: string) =>
+    new Error(`Input services must list name=port pairs, such as db=5432, cache=6379; ${reason}.`);
+  const pairs = entries(value);
+  if (pairs.length === 0) throw invalid('it is empty');
+  const services: Record<string, number> = {};
+  for (const pair of pairs) {
+    const [name = '', port, ...rest] = pair.split('=').map((part) => part.trim());
+    if (port === undefined || rest.length > 0) throw invalid(`"${pair}" is not a name=port pair`);
+    if (!isServiceName(name)) {
+      throw invalid(`"${name}" is not a service name, which is lower case letters and digits joined by hyphens`);
+    }
+    if (!/^\d+$/.test(port) || Number(port) < 1 || Number(port) > 65_535) {
+      throw invalid(`"${port}" is not a port from 1 to 65535`);
+    }
+    if (Object.hasOwn(services, name)) throw invalid(`"${name}" is listed twice`);
+    services[name] = Number(port);
+  }
+  return services;
+}
+
+// Reads the name that workers find the host by, which is validated like the name of a service.
+export function parseName(value: string, fallback = 'tunnel'): string {
+  const name = value.trim() === '' ? fallback : value.trim();
+  if (!isServiceName(name)) {
+    throw new Error(`Input name must be lower case letters and digits joined by hyphens, not "${value}".`);
+  }
+  return name;
+}
+
+// Reads the names of the services that a worker joins, or nothing for all of them.
+export function parseServiceNames(value: string): string[] | undefined {
+  const names = entries(value);
+  if (names.length === 0) return undefined;
+  return [...new Set(names.map(checkServiceName))];
+}
+
+function whole(input: string, value: string): number {
+  const text = value.trim();
+  if (!/^\d+$/.test(text) || Number(text) < 1 || !Number.isSafeInteger(Number(text))) {
+    throw new Error(`Input ${input} must be a whole number of at least 1, not "${value}".`);
+  }
+  return Number(text);
+}
+
+// Reads how many workers the host waits for, or nothing when it does not wait.
+export function parseWorkers(value: string): number | undefined {
+  return value.trim() === '' ? undefined : whole('workers', value);
+}
+
+// Reads a number of seconds, which is the fallback when the input is empty.
+export function parseSeconds(input: string, value: string, fallback: number): number {
+  return value.trim() === '' ? fallback : whole(input, value);
+}

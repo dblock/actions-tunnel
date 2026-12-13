@@ -5,4 +5,5 @@
 - [#2](https://github.com/dblock/actions-tunnel/pull/2): Extracted the channel and the tunnels from bored-ci - [@dblock](https://github.com/dblock).
 - [#4](https://github.com/dblock/actions-tunnel/pull/4): Served several named services behind one gate, which raises the handshake version to 3 - [@dblock](https://github.com/dblock).
 - [#5](https://github.com/dblock/actions-tunnel/pull/5): Added the lifecycle of a channel that outlives the step that opens it - [@dblock](https://github.com/dblock).
+- [#6](https://github.com/dblock/actions-tunnel/pull/6): Added the host and join actions - [@dblock](https://github.com/dblock).
 - Your contribution here.
