@@ -166,7 +166,7 @@ Something on your machine listens on the port that `--service` names. Choose ano
 
 ### The Host Never Published
 
-> The host did not publish tunnel-endpoint-1 within 300 second(s); check that a host with the same name runs in this workflow.
+> The host did not publish tunnel-endpoint-1 within 120 second(s); check that a host with the same name runs in this workflow.
 
 The worker waited for its `timeout` and found no host. Check that the `name` of `work` matches the `name` of `host`, that the host job exists in the same run and attempt, and that it started within the timeout, since jobs may start in any order. Raise `timeout` when runners queue for long.
 

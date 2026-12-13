@@ -23,4 +23,5 @@
 - [#21](https://github.com/dblock/actions-tunnel/pull/21): Renamed the join action to work - [@dblock](https://github.com/dblock).
 - [#22](https://github.com/dblock/actions-tunnel/pull/22): Added a diagram to the README, and mentioned Pinggy and bored-ci there - [@dblock](https://github.com/dblock).
 - [#23](https://github.com/dblock/actions-tunnel/pull/23): Added a script that records a demo video of a real run - [@dblock](https://github.com/dblock).
+- [#24](https://github.com/dblock/actions-tunnel/pull/24): Shortened the timeouts of the demos, the Test workflow and the actions, so that a late runner does not hold the queue - [@dblock](https://github.com/dblock).
 - Your contribution here.

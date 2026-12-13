@@ -19,11 +19,11 @@ describe('the host entries', () => {
       encrypt: 'true',
       tunnel: 'pinggy',
       scope: 'actions-tunnel',
-      timeout: '900',
+      timeout: '300',
       'start-timeout': '60',
     });
     expect(host.outputs.address).toMatch(/^127\.0\.0\.1:\d+$/);
-    expect(host.state).toMatchObject({ name: 'tunnel', timeout: '900' });
+    expect(host.state).toMatchObject({ name: 'tunnel', timeout: '300' });
     expect(host.state.workers).toBeUndefined();
     expect(host.lines).toContain(`The host serves db at ${host.outputs.address}.`);
 

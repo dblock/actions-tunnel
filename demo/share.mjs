@@ -15,7 +15,7 @@ export function isComplete(seen) {
 
 // Calls `read`, which returns the names that the service holds, until they are complete. It fails with a full sentence
 // after `timeout` milliseconds, and when the service holds a name that nobody should have written.
-export async function waitForAll(read, { timeout = 900_000, interval = 1000 } = {}) {
+export async function waitForAll(read, { timeout = 300_000, interval = 1000 } = {}) {
   const deadline = Date.now() + timeout;
   for (;;) {
     const seen = await read();

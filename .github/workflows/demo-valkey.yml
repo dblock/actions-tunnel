@@ -19,7 +19,7 @@ jobs:
   host:
     name: Host
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 5
     permissions:
       contents: read
       id-token: write
@@ -45,12 +45,12 @@ jobs:
           services: valkey=6379
           auth: auto
           workers: 3
-          timeout: 1500
+          timeout: 300
 
   workers:
     name: Workers (${{ matrix.entry.os }})
     runs-on: ${{ matrix.entry.os }}
-    timeout-minutes: 40
+    timeout-minutes: 5
     permissions:
       contents: read
       id-token: write
@@ -76,7 +76,7 @@ jobs:
         uses: ./work
         with:
           name: demo-valkey
-          timeout: 1500
+          timeout: 300
       - name: Share Valkey
         run: node demo/valkey/check.mjs
         env:

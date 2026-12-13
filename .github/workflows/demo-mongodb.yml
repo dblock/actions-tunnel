@@ -21,7 +21,7 @@ jobs:
   host:
     name: Host
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 5
     permissions:
       contents: read
     services:
@@ -49,12 +49,12 @@ jobs:
           services: mongo=27017
           auth: key
           workers: 3
-          timeout: 1500
+          timeout: 300
 
   workers:
     name: Workers (${{ matrix.entry.os }})
     runs-on: ${{ matrix.entry.os }}
-    timeout-minutes: 40
+    timeout-minutes: 5
     permissions:
       contents: read
     strategy:
@@ -82,7 +82,7 @@ jobs:
         uses: ./work
         with:
           name: demo-mongodb
-          timeout: 1500
+          timeout: 300
       - name: Install MongoDB Driver
         working-directory: demo/mongodb
         run: npm ci --ignore-scripts
