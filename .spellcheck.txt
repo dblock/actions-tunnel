@@ -6,6 +6,7 @@ dblock
 DNS
 esbuild
 js
+lifecycle
 OIDC
 Pinggy
 tailnet

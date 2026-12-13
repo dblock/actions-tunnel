@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import * as entry from '../src/index.ts';
 
 describe('the entry point', () => {
-  it('exports the channel, the endpoint helpers, the inputs, the scope and the tunnels', () => {
+  it('exports the channel, the lifecycle of a channel that outlives its step, the endpoint helpers, the inputs, the scope and the tunnels', () => {
     expect(Object.keys(entry).sort()).toEqual([
       'DEFAULT_SCOPE',
       'HostFailedError',
@@ -10,6 +10,9 @@ describe('the entry point', () => {
       'actionsKeyCache',
       'checkScope',
       'discoverChannelEndpoint',
+      'filesOf',
+      'finishHost',
+      'finishJoin',
       'hostChannel',
       'joinChannel',
       'parseAuth',
@@ -19,6 +22,10 @@ describe('the entry point', () => {
       'pollInterval',
       'publishChannelEndpoint',
       'publishFailure',
+      'serveHost',
+      'serveJoin',
+      'startHost',
+      'startJoin',
     ]);
     expect(entry.DEFAULT_SCOPE).toBe('actions-tunnel');
   });

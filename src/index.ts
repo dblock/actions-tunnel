@@ -1,6 +1,8 @@
 export { actionsKeyCache, hostChannel, joinChannel } from './channel.js';
 export type { HostedChannel, HostOptions, JoinedChannel, JoinOptions } from './channel.js';
 export type { Endpoint } from './client.js';
+export { filesOf } from './detached.js';
+export type { Files, State } from './detached.js';
 export {
   HostFailedError,
   discoverChannelEndpoint,
@@ -10,8 +12,12 @@ export {
   publishFailure,
 } from './endpoint.js';
 export type { Auth, ChannelEndpoint } from './endpoint.js';
+export { finishHost, serveHost, startHost } from './host.js';
+export type { FinishHostOptions, ServeHostOptions, StartHostOptions } from './host.js';
 export { parseAuth, parseEncrypt } from './inputs.js';
 export type { AuthInput } from './inputs.js';
+export { finishJoin, serveJoin, startJoin } from './join.js';
+export type { FinishJoinOptions, ServeJoinOptions, StartJoinOptions } from './join.js';
 export type { KeyCache } from './key.js';
 export { checkScope, DEFAULT_SCOPE } from './scope.js';
 export { parseTunnel, TUNNELS } from './tunnels/index.js';

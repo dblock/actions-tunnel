@@ -58,6 +58,21 @@ The endpoint is an artifact named `<id>-endpoint-<run attempt>` that holds the t
 
 A scope names what the channel puts on the wire and in the run's cache. It is `actions-tunnel` unless the host and the workers are given another, so that two products in one run cannot meet each other's keys.
 
+## Hosting Beyond a Step
+
+A step of an action ends when its process does, but a channel has to stay open for the rest of the job. So the library runs the channel in a process of its own and gives the action's steps three functions on each side.
+
+- **`startHost`** starts that process, detached from the step, and waits until the channel is ready. It fails with the reason when it is not. **`serveHost`** is what the process runs. It opens the channel in front of the `services`, waits until every service accepts connections on its port, checks the channel through the tunnel, publishes the endpoint, and keeps the channel open until it is told to stop. **`finishHost`** runs in the post step. It waits for the workers that are expected to be done, up to a timeout, and then stops the process.
+- **`startJoin`** starts the process of a worker and waits until it has joined, and returns the local port of each service. **`serveJoin`** is what the process runs. It waits for the host to publish, joins, and keeps the passages open until it is told to stop. **`finishJoin`** runs in the post step. It stops the process, which closes the passages, and then tells the host that this worker is done.
+
+The step and the process talk through three files in the runner's temporary directory, which `filesOf` names after the side and the name of the channel. The state file holds `starting`, `ready` or `failed`, the pid of the process, and, once it is ready, the host's public address or the local port of each service that a worker joined. The log file holds the process's output. The stop file is how the post step asks the process to close.
+
+A worker that is done leaves a marker, an artifact named `<name>-left-<run attempt>-<id>`, and the host counts the markers that it finds, which is how it knows that it can close. The host closes after its timeout too, and says how many workers were done.
+
+When the host cannot open the channel, for example because a service never listens, it publishes the failure in the endpoint artifact and writes it to its state file, so the step fails with the reason and the workers fail at once instead of waiting for an address. A process that stops without a state, or takes longer than the start timeout, fails the step too.
+
+An action wraps them. Its main step calls the start function, its post step calls the finish function, and the detached process runs the serve function.
+
 ## Compatibility
 
 The host and the workers of a run must use the same release of actions-tunnel.

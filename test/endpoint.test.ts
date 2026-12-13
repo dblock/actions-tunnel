@@ -3,6 +3,8 @@ import {
   artifactName,
   HostFailedError,
   discoverChannelEndpoint,
+  publishLeft,
+  waitForLeft,
   parseChannelEndpoint,
   pollInterval,
   publishChannelEndpoint,
@@ -140,5 +142,27 @@ describe('the channel endpoint', () => {
     expect(pollInterval(0)).toBe(1_000);
     expect(pollInterval(59_999)).toBe(1_000);
     expect(pollInterval(60_000)).toBe(5_000);
+  });
+
+  it('counts the workers that are done, and goes on after a count that fails', async () => {
+    const artifacts = new MemoryArtifacts();
+    const lines: string[] = [];
+    const client = artifacts.client();
+    let calls = 0;
+    const flaky = {
+      ...client,
+      listArtifacts: async () => {
+        if (calls++ === 0) throw new Error('The artifact service is unavailable.');
+        return artifacts.listArtifacts();
+      },
+    } as unknown as typeof client;
+    await publishLeft('cache', client, 'one');
+    await publishLeft('other', client, 'two');
+    expect(await waitForLeft('cache', 1, 1_000, (line) => lines.push(line), flaky, 5)).toBe(1);
+    expect(lines).toEqual([
+      'Could not count the workers that are done: The artifact service is unavailable.',
+      '0 of 1 worker(s) are done with the channel.',
+      '1 of 1 worker(s) are done with the channel.',
+    ]);
   });
 });
