@@ -72,7 +72,7 @@ describe('a host and a worker', () => {
       'Workers prove that they belong to this run with a key that the host saved in the Actions cache.',
     ]);
 
-    const worker = job('join', { timeout: '30' });
+    const worker = job('work', { timeout: '30' });
     await worker.main();
     expect(worker.failures).toEqual([]);
     await check(worker);
@@ -107,7 +107,7 @@ describe('a host and a worker', () => {
   it('share two services with no auth, in the clear when encrypt is false', async () => {
     const host = job('host', { services, workers: '1', auth: 'none', encrypt: 'false', timeout: '30' });
     await host.main();
-    const worker = job('join', { timeout: '30' });
+    const worker = job('work', { timeout: '30' });
     await worker.main();
     await check(worker);
     expect(host.secrets).toEqual([]);
@@ -133,7 +133,7 @@ describe('a host and a worker', () => {
       const host = job('host', { services, workers: '1', auth: 'oidc', timeout: '30' });
       await host.main();
       expect(host.failures).toEqual([]);
-      const worker = job('join', { timeout: '30' });
+      const worker = job('work', { timeout: '30' });
       await worker.main();
       expect(worker.failures).toEqual([]);
       await check(worker);
@@ -149,7 +149,7 @@ describe('a host and a worker', () => {
       const host = job('host', { services, workers: '1', auth: 'oidc', encrypt: 'false', timeout: '30' });
       await host.main();
       expect(host.lines).toContain("Warning: The service's traffic is not encrypted, since encrypt is false.");
-      const worker = job('join', { timeout: '30' });
+      const worker = job('work', { timeout: '30' });
       await worker.main();
       await check(worker);
       await worker.post();
@@ -180,7 +180,7 @@ describe('a host and a worker', () => {
     const second = job('host', { services: `cache=${cache.port}`, name: 'two', auth: 'none', timeout: '30' });
     await first.main();
     await second.main();
-    const worker = job('join', { name: 'two', timeout: '30' });
+    const worker = job('work', { name: 'two', timeout: '30' });
     await worker.main();
     expect(Object.keys(ports(worker))).toEqual(['cache']);
     await worker.post();

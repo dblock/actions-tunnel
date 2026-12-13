@@ -92,9 +92,9 @@ jobs:
         run: npm ci --ignore-scripts
       - name: Build Actions
         run: npm run build:actions
-      - name: Join
+      - name: Work
         id: tunnel
-        uses: ./join
+        uses: ./work
         with:
           name: actions-oidc
       - name: Check Echo Service
@@ -154,9 +154,9 @@ jobs:
         run: npm ci --ignore-scripts
       - name: Build Actions
         run: npm run build:actions
-      - name: Join
+      - name: Work
         id: tunnel
-        uses: ./join
+        uses: ./work
         with:
           name: actions-key
       - name: Check Echo Service

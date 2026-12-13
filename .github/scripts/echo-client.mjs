@@ -1,4 +1,4 @@
-// Checks that the echo service answers through the join action: it connects to the local port in the PORT environment
+// Checks that the echo service answers through the work action: it connects to the local port in the PORT environment
 // variable, reads the banner, sends a line and checks the answer. It fails with the reason when anything differs.
 import { connect } from 'node:net';
 

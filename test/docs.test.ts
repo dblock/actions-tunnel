@@ -12,7 +12,7 @@ function names(manifest: string, section: 'inputs' | 'outputs'): string[] {
   return (end < 0 ? body : body.slice(0, end)).flatMap((line) => /^ {2}([a-z][a-z-]*):$/.exec(line)?.slice(1) ?? []);
 }
 
-describe.each(['host', 'join'])('the %s action', (action) => {
+describe.each(['host', 'work'])('the %s action', (action) => {
   const manifest = read(`${action}/action.yml`);
   const documented = read('docs/actions.md');
 

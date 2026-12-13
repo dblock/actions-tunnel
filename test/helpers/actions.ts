@@ -6,12 +6,12 @@ import { join } from 'node:path';
 import * as artifact from '@actions/artifact';
 import { afterEach, beforeEach, vi } from 'vitest';
 import { HOST_SETTINGS } from '../../src/actions/host.js';
-import { JOIN_SETTINGS } from '../../src/actions/join.js';
+import { WORK_SETTINGS } from '../../src/actions/work.js';
 import { filesOf } from '../../src/detached.js';
 import { MemoryArtifacts } from './artifacts.js';
 import { MemoryCache } from './memory-cache.js';
 
-// Runs the entry points of the host and join actions in this process, as their bundles run them. Only what GitHub
+// Runs the entry points of the host and work actions in this process, as their bundles run them. Only what GitHub
 // Actions and the tunnel services provide is replaced: the inputs, logs, outputs, secrets and saved state of each job,
 // the run's artifacts and cache, and the tunnel, which here is the local port itself. The detached process that serves
 // the channel runs in this process too, with a small real process that stands for its pid.
@@ -32,7 +32,7 @@ export interface Job {
   post(): Promise<Job>;
 }
 
-type Action = 'host' | 'join';
+type Action = 'host' | 'work';
 
 // What stands in for GitHub Actions and the tunnel services in a test.
 export const actions = {
@@ -133,21 +133,21 @@ const ENTRIES: Record<`${Action}-${'main' | 'post' | 'serve'}`, () => Entry> = {
   'host-main': () => import('../../src/entries/host-main.js'),
   'host-post': () => import('../../src/entries/host-post.js'),
   'host-serve': () => import('../../src/entries/host-serve.js'),
-  'join-main': () => import('../../src/entries/join-main.js'),
-  'join-post': () => import('../../src/entries/join-post.js'),
-  'join-serve': () => import('../../src/entries/join-serve.js'),
+  'work-main': () => import('../../src/entries/work-main.js'),
+  'work-post': () => import('../../src/entries/work-post.js'),
+  'work-serve': () => import('../../src/entries/work-serve.js'),
 };
 
 // What each action's step starts, which the entry names in the bundle, and the variable that carries its settings.
-const SETTINGS = { host: HOST_SETTINGS, join: JOIN_SETTINGS };
+const SETTINGS = { host: HOST_SETTINGS, work: WORK_SETTINGS };
 
 // Starts the detached process of an action in this process: a small process that ends when the serve function does has
 // its pid, and the serve entry runs here, with the settings that the step gave it and its output in the log file.
 function spawnHere(original: typeof import('../../src/detached.js')) {
   return (_entry: string, env: NodeJS.ProcessEnv, logFile: string) => {
-    const action: Action = env[JOIN_SETTINGS] === undefined ? 'host' : 'join';
+    const action: Action = env[WORK_SETTINGS] === undefined ? 'host' : 'work';
     const settings = env[SETTINGS[action]]!;
-    const stop = filesOf(action, (JSON.parse(settings) as { name: string }).name).stop;
+    const stop = filesOf(action === 'work' ? 'join' : 'host', (JSON.parse(settings) as { name: string }).name).stop;
     const done = `${stop}.done`;
     const pid = original.spawnDetached(join(actions.dir, 'watch.cjs'), process.env, logFile, [done]);
     appendFileSync(logFile, actions.logged.map((line) => `${line}\n`).join(''));

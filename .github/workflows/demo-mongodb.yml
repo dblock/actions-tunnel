@@ -77,9 +77,9 @@ jobs:
         run: npm ci --ignore-scripts
       - name: Build Actions
         run: npm run build:actions
-      - name: Join
+      - name: Work
         id: tunnel
-        uses: ./join
+        uses: ./work
         with:
           name: demo-mongodb
           timeout: 1500

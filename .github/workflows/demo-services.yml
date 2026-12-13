@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # Valkey and a standalone MongoDB run as service containers of the host job, and one host and one join carry both
+  # Valkey and a standalone MongoDB run as service containers of the host job, and one host and one work carry both
   # through one tunnel and one gate. Each worker uses both at once through their local ports, and waits until each
   # holds the writes of all three workers. A replica set does not work through a tunnel, as in the MongoDB demo.
   host:
@@ -81,9 +81,9 @@ jobs:
         run: npm ci --ignore-scripts
       - name: Build Actions
         run: npm run build:actions
-      - name: Join
+      - name: Work
         id: tunnel
-        uses: ./join
+        uses: ./work
         with:
           name: demo-services
           timeout: 1500

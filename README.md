@@ -13,7 +13,7 @@ GitHub Actions jobs accept no inbound connections, so a database or a cache that
 Use the two actions in a workflow. There is nothing to install.
 
 - `dblock/actions-tunnel/host@v0` shares services that run in a job.
-- `dblock/actions-tunnel/join@v0` reaches them from other jobs.
+- `dblock/actions-tunnel/work@v0` reaches them from other jobs.
 
 The actions need a runner that supports Node.js 24 actions, which is version 2.327.1 or later of the runner. GitHub-hosted runners qualify. To use the channel from your own code, install the package, which needs Node.js 24 or later:
 
@@ -49,7 +49,7 @@ This workflow starts a web server in one job and fetches a page from it in anoth
          id-token: write
        steps:
          - id: tunnel
-           uses: dblock/actions-tunnel/join@v0
+           uses: dblock/actions-tunnel/work@v0
          - run: curl --silent http://127.0.0.1:${{ fromJSON(steps.tunnel.outputs.ports).web }}/
    ```
 
@@ -57,11 +57,11 @@ This workflow starts a web server in one job and fetches a page from it in anoth
 3. Open the Actions tab of the repository and open the run named Share.
 4. Open the `worker` job, and then its `curl` step.
 
-The step prints the page of the web server that runs in the `host` job, which starts with `Directory listing for /`. The `Join` step above it says where the service is, as `The service "web" is at 127.0.0.1:<port>`. To share your own service, start it in the host job, list its port in `services` as `name=port`, and connect to the port that `ports` gives for its name. [Actions](docs/actions.md) lists every input and output.
+The step prints the page of the web server that runs in the `host` job, which starts with `Directory listing for /`. The `Work` step above it says where the service is, as `The service "web" is at 127.0.0.1:<port>`. To share your own service, start it in the host job, list its port in `services` as `name=port`, and connect to the port that `ports` gives for its name. [Actions](docs/actions.md) lists every input and output.
 
 ## Documentation
 
-- [Actions](docs/actions.md): the inputs and outputs of the `host` and `join` actions, how they work, and the options that are easy to confuse.
+- [Actions](docs/actions.md): the inputs and outputs of the `host` and `work` actions, how they work, and the options that are easy to confuse.
 - [Library](docs/library.md): `hostChannel` and `joinChannel`, with a short example and the exported API.
 - [Limits](docs/limits.md): what the tunnel does not do, how long it lasts, and what works in pull requests from forks.
 - [Troubleshooting](docs/troubleshooting.md): the error messages that you may meet and what to do about each.

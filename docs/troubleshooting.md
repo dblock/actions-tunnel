@@ -1,6 +1,6 @@
 # Troubleshooting
 
-Each entry below gives a message as the step prints it, what it means, and what to do. Messages that name a service, a port or a number show yours in place of the example. The step log of `host` and `join` also replays the output of the process that holds the channel, which says what it did.
+Each entry below gives a message as the step prints it, what it means, and what to do. Messages that name a service, a port or a number show yours in place of the example. The step log of `host` and `work` also replays the output of the process that holds the channel, which says what it did.
 
 ## Host
 
@@ -100,7 +100,7 @@ A bad input fails the step before anything starts, and the message says what it 
 
 > Only 2 of 3 worker(s) were done when the host stopped.
 
-This is a warning, and it does not fail the job. The host waited for its `timeout`. A worker job failed before its `join` step started, which leaves no sign that it is done, or `workers` is more than the number of workers. Lower `timeout` to make the host give up sooner.
+This is a warning, and it does not fail the job. The host waited for its `timeout`. A worker job failed before its `work` step started, which leaves no sign that it is done, or `workers` is more than the number of workers. Lower `timeout` to make the host give up sooner.
 
 ### Tunnels Close Before the Timeout
 
@@ -168,7 +168,7 @@ Something on your machine listens on the port that `--service` names. Choose ano
 
 > The host did not publish tunnel-endpoint-1 within 300 second(s); check that a host with the same name runs in this workflow.
 
-The worker waited for its `timeout` and found no host. Check that the `name` of `join` matches the `name` of `host`, that the host job exists in the same run and attempt, and that it started within the timeout, since jobs may start in any order. Raise `timeout` when runners queue for long.
+The worker waited for its `timeout` and found no host. Check that the `name` of `work` matches the `name` of `host`, that the host job exists in the same run and attempt, and that it started within the timeout, since jobs may start in any order. Raise `timeout` when runners queue for long.
 
 ### The Host Failed
 
@@ -180,7 +180,7 @@ The host could not open the channel and told its workers. The reason that follow
 
 > The host publishes no service "mongo"; its services are db, cache.
 
-The `services` input of `join` names a service that the host does not share. Use the names on the left of `=` in the host's `services`.
+The `services` input of `work` names a service that the host does not share. Use the names on the left of `=` in the host's `services`.
 
 ### The Host Refused the Connection
 
@@ -215,7 +215,7 @@ The host used `auth: key`, or `auto` in a pull request from a fork, and the work
 
 > The host did not greet this worker as a gate of actions-tunnel version 3 does.
 
-The host runs another release of actions-tunnel or another `scope`. Use the same release and the same `scope` in `host` and `join`, as in `dblock/actions-tunnel/host@v0` and `join@v0`.
+The host runs another release of actions-tunnel or another `scope`. Use the same release and the same `scope` in `host` and `work`, as in `dblock/actions-tunnel/host@v0` and `work@v0`.
 
 ### The Host Closes the Connection
 

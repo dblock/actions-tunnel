@@ -1,19 +1,19 @@
 # Demos
 
-Four workflows run the `host` and `join` actions of this repository end to end, through the public tunnel, on every pull request and every push to `master`. Their scripts live in [`demo`](../demo). In each demo the host job runs on Linux and shares a service, and three worker jobs, one on Linux, one on macOS and one on Windows, join and use it.
+Four workflows run the `host` and `work` actions of this repository end to end, through the public tunnel, on every pull request and every push to `master`. Their scripts live in [`demo`](../demo). In each demo the host job runs on Linux and shares a service, and three worker jobs, one on Linux, one on macOS and one on Windows, join and use it.
 
 Each demo proves that the workers share one service, and not only that they can connect. Every worker writes its operating system to the service, and then waits for up to 15 minutes until the service holds the writes of all three workers. It fails with a sentence that names the system that never wrote when they do not arrive, and when the service holds a write that nobody should have made. A worker that reached its own copy of the service, or none, cannot pass. The host asks for three workers, so that its post step keeps the service up until all of them are done.
 
-| Workflow        | Service                    | Auth   | Shows                                                           |
-| --------------- | -------------------------- | ------ | --------------------------------------------------------------- |
-| `Demo Socket`   | A TCP service in Node.js   | `auto` | The simplest case, with no dependencies.                        |
-| `Demo Valkey`   | Valkey 9.2                 | `auto` | A client with no dependencies, since any TCP client works.      |
-| `Demo MongoDB`  | A standalone MongoDB 9.0   | `key`  | The official driver, and the auth that needs no OIDC token.     |
-| `Demo Services` | Valkey 9.2 and MongoDB 9.0 | `auto` | One host and one join that carry two services through one gate. |
+| Workflow        | Service                    | Auth   | Shows                                                             |
+| --------------- | -------------------------- | ------ | ----------------------------------------------------------------- |
+| `Demo Socket`   | A TCP service in Node.js   | `auto` | The simplest case, with no dependencies.                          |
+| `Demo Valkey`   | Valkey 9.2                 | `auto` | A client with no dependencies, since any TCP client works.        |
+| `Demo MongoDB`  | A standalone MongoDB 9.0   | `key`  | The official driver, and the auth that needs no OIDC token.       |
+| `Demo Services` | Valkey 9.2 and MongoDB 9.0 | `auto` | One host and one worker that carry two services through one gate. |
 
 ## Socket
 
-[`Demo Socket`](../.github/workflows/demo-socket.yml) starts [`demo/socket/server.mjs`](../demo/socket/server.mjs) in the background of the host job, on port 7777, and shares it as `echo`. Each worker says `hello <system>` to its local port, from the `ports` output of `join`, with [`demo/socket/client.mjs`](../demo/socket/client.mjs). The server answers with the line and the sorted list of the systems that have said hello to it so far, such as `echo: hello macOS (clients: Linux, macOS)`. A worker asks again until the list holds all three systems.
+[`Demo Socket`](../.github/workflows/demo-socket.yml) starts [`demo/socket/server.mjs`](../demo/socket/server.mjs) in the background of the host job, on port 7777, and shares it as `echo`. Each worker says `hello <system>` to its local port, from the `ports` output of `work`, with [`demo/socket/client.mjs`](../demo/socket/client.mjs). The server answers with the line and the sorted list of the systems that have said hello to it so far, such as `echo: hello macOS (clients: Linux, macOS)`. A worker asks again until the list holds all three systems.
 
 ## Valkey
 
@@ -27,7 +27,7 @@ The server must be a standalone `mongod`, and the connection string says `direct
 
 ## Services
 
-[`Demo Services`](../.github/workflows/demo-services.yml) shares Valkey and MongoDB with one `host` step, `services: valkey=6379, mongo=27017`, and each worker joins once. [`demo/services/check.mjs`](../demo/services/check.mjs) uses both services at once through the ports in the `ports` output of the join, and each of them must hold the writes of all three workers.
+[`Demo Services`](../.github/workflows/demo-services.yml) shares Valkey and MongoDB with one `host` step, `services: valkey=6379, mongo=27017`, and each worker joins once. [`demo/services/check.mjs`](../demo/services/check.mjs) uses both services at once through the ports in the `ports` output of `work`, and each of them must hold the writes of all three workers.
 
 ## Running a Demo Locally
 

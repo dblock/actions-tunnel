@@ -9,13 +9,13 @@ import { finishJoin, serveJoin, startJoin } from '../join.js';
 import { checkScope, DEFAULT_SCOPE } from '../scope.js';
 import { replayLog } from './run.js';
 
-// The join action. The main step starts the detached process, which the entry serve.mjs runs, with its settings in an
+// the work action. The main step starts the detached process, which the entry serve.mjs runs, with its settings in an
 // environment variable, and the post step tells the host that this worker is done and stops it.
 
 // The environment variable that carries the settings to the detached process.
-export const JOIN_SETTINGS = 'ACTIONS_TUNNEL_JOIN_SETTINGS';
+export const WORK_SETTINGS = 'ACTIONS_TUNNEL_WORK_SETTINGS';
 
-export interface JoinSettings {
+export interface WorkSettings {
   name: string;
   services: string[] | undefined;
   scope: string;
@@ -25,8 +25,8 @@ export interface JoinSettings {
 
 const input = (name: string) => core.getInput(name);
 
-// Reads and checks the inputs of the join action.
-export function readJoinInputs(): JoinSettings {
+// Reads and checks the inputs of the work action.
+export function readWorkInputs(): WorkSettings {
   return {
     name: parseName(input('name')),
     services: parseServiceNames(input('services')),
@@ -36,8 +36,8 @@ export function readJoinInputs(): JoinSettings {
 }
 
 // The main step: starts the process that joins and waits until it has, then reports the local port of each service.
-export async function joinMain(entry: string): Promise<void> {
-  const settings = readJoinInputs();
+export async function workMain(entry: string): Promise<void> {
+  const settings = readWorkInputs();
   const files = filesOf('join', settings.name);
   // Saved before the worker joins, so that the post step can tell the host that it is done even when it never joined.
   core.saveState('name', settings.name);
@@ -45,7 +45,7 @@ export async function joinMain(entry: string): Promise<void> {
   try {
     const started = await startJoin({
       entry,
-      env: { ...process.env, [JOIN_SETTINGS]: JSON.stringify(settings) },
+      env: { ...process.env, [WORK_SETTINGS]: JSON.stringify(settings) },
       files,
       startTimeoutMs: (settings.timeoutSeconds + 60) * 1000,
     });
@@ -69,8 +69,8 @@ export async function joinMain(entry: string): Promise<void> {
 
 // The detached process: reads the settings that the main step passed on, and keeps the passages open until it is
 // stopped.
-export async function joinServe(env: NodeJS.ProcessEnv = process.env): Promise<void> {
-  const settings = JSON.parse(env[JOIN_SETTINGS] ?? '') as JoinSettings;
+export async function workServe(env: NodeJS.ProcessEnv = process.env): Promise<void> {
+  const settings = JSON.parse(env[WORK_SETTINGS] ?? '') as WorkSettings;
   await serveJoin({
     name: settings.name,
     files: filesOf('join', settings.name),
@@ -85,7 +85,7 @@ export async function joinServe(env: NodeJS.ProcessEnv = process.env): Promise<v
 
 // The post step: closes the passages, if there are any, and tells the host that this worker is done, which the host
 // counts whether or not the worker joined, so that it does not wait for a worker that failed.
-export async function joinPost(artifacts?: ArtifactClient): Promise<void> {
+export async function workPost(artifacts?: ArtifactClient): Promise<void> {
   const name = core.getState('name');
   if (!name) {
     core.info('The worker did not start, so there is nothing to close.');

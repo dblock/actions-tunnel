@@ -1,5 +1,5 @@
-name: actions-tunnel Join
-description: Reaches the TCP services that the host action of the same workflow run shares, on ports of this runner.
+name: actions-tunnel Work
+description: Reaches the services that a host shares, as one more worker of the run.
 author: dblock
 branding:
   icon: share-2

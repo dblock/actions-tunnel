@@ -1,6 +1,6 @@
 # Releasing
 
-Releases use [npm-package-release](https://github.com/dblock/npm-package-release), configured in [`npr.config.js`](npr.config.js). One version releases the `host` and `join` actions, as a GitHub release, and the `actions-tunnel` npm package. Workflows use the actions through a major version tag, such as `dblock/actions-tunnel/host@v0`, which points at the latest release. Only the maintainer releases, and nothing in this document authorizes publishing, tagging, or changing the settings of the repository.
+Releases use [npm-package-release](https://github.com/dblock/npm-package-release), configured in [`npr.config.js`](npr.config.js). One version releases the `host` and `work` actions, as a GitHub release, and the `actions-tunnel` npm package. Workflows use the actions through a major version tag, such as `dblock/actions-tunnel/host@v0`, which points at the latest release. Only the maintainer releases, and nothing in this document authorizes publishing, tagging, or changing the settings of the repository.
 
 ## The Release
 
@@ -13,7 +13,7 @@ Releases use [npm-package-release](https://github.com/dblock/npm-package-release
 
 ## The Bundles
 
-The bundles of the actions, `host/dist` and `join/dist`, are built by `npm run build` and are ignored by Git, so `master` never has them. `uses: dblock/actions-tunnel/host@v0` runs `dist/main.mjs`, `dist/post.mjs` and `dist/serve.mjs` from the tag, so the tag must have them. The `GitHubAction` project in `npr.config.js` builds them, and adds `host/dist`, `join/dist` and `dist` to the build commit, which is the only parent of the release commit. The tag `v0.1.0` and the floating tag `v0` point at the build commit and never at a commit without the bundles. `dist` is added too, because the npm package is packed from the build commit without running the build. The build commit is never on `master`.
+The bundles of the actions, `host/dist` and `work/dist`, are built by `npm run build` and are ignored by Git, so `master` never has them. `uses: dblock/actions-tunnel/host@v0` runs `dist/main.mjs`, `dist/post.mjs` and `dist/serve.mjs` from the tag, so the tag must have them. The `GitHubAction` project in `npr.config.js` builds them, and adds `host/dist`, `work/dist` and `dist` to the build commit, which is the only parent of the release commit. The tag `v0.1.0` and the floating tag `v0` point at the build commit and never at a commit without the bundles. `dist` is added too, because the npm package is packed from the build commit without running the build. The build commit is never on `master`.
 
 The documentation uses `@v0`, which every 0.x release moves, so a release does not rewrite it. A test checks that the pins in the README and in `docs/actions.md` name the major version of the package. Change them when the package reaches 1.0.0.
 

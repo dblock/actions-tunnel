@@ -1,7 +1,7 @@
 import { checkServiceName, isServiceName } from './scope.js';
 import { isLogin } from './ssh.js';
 
-// The inputs of the host and join actions, parsed as pure functions so that a bad one fails with a clear sentence
+// The inputs of the host and work actions, parsed as pure functions so that a bad one fails with a clear sentence
 // before anything starts.
 
 function entries(value: string): string[] {

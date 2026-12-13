@@ -14,7 +14,7 @@ const options = {
   logLevel: 'warning',
 };
 
-for (const action of ['host', 'join']) {
+for (const action of ['host', 'work']) {
   for (const step of ['main', 'post']) {
     await build({
       ...options,

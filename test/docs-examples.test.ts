@@ -36,7 +36,7 @@ describe('the workflow examples in the Markdown', () => {
       examples.flatMap(({ block }) => steps(parse(block)).map(({ uses }) => /actions-tunnel\/(\w+)@/.exec(uses)?.[1])),
     );
     expect(used).toContain('host');
-    expect(used).toContain('join');
+    expect(used).toContain('work');
   });
 
   it.each(examples.map((example, index) => [`${example.page} block ${index + 1}`, example] as const))(

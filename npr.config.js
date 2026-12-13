@@ -1,4 +1,4 @@
-// Releases the host and join actions and the actions-tunnel npm package with npm-package-release. Each release tags a
+// Releases the host and work actions and the actions-tunnel npm package with npm-package-release. Each release tags a
 // build commit that adds the bundles on top of the release commit, so the default branch keeps only source, and packs
 // the npm package from that build commit. See RELEASING.md.
 import { existsSync } from 'node:fs';
@@ -13,7 +13,7 @@ async function validateArtifact({ archive, consumer, run }) {
     await run('npm', ['run', 'package:check'], { env: { PACKAGE_ARCHIVE: archive } });
     return;
   }
-  for (const action of ['host', 'join']) {
+  for (const action of ['host', 'work']) {
     for (const bundle of bundles) {
       if (!existsSync(join(consumer, action, 'dist', bundle))) {
         throw new Error(`The action archive has no ${action}/dist/${bundle}.`);
@@ -36,8 +36,8 @@ export function createReleaseWorkflow(services = {}) {
     projects: [
       new GitHubAction({
         name: 'actions-tunnel',
-        actions: ['host', 'join'],
-        output: ['host/dist', 'join/dist', 'dist'],
+        actions: ['host', 'work'],
+        output: ['host/dist', 'work/dist', 'dist'],
       }),
       new NpmPackage(),
     ],

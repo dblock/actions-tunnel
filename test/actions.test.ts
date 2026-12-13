@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import * as core from '@actions/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { hostMain, hostPost, hostServe, readHostInputs } from '../src/actions/host.js';
-import { joinMain, joinPost, joinServe, readJoinInputs } from '../src/actions/join.js';
+import { workMain, workPost, workServe, readWorkInputs } from '../src/actions/work.js';
 import { replayLog, run } from '../src/actions/run.js';
 import { filesOf, isAlive, readState, stopDetached } from '../src/detached.js';
 import { countLeft } from '../src/endpoint.js';
@@ -29,16 +29,16 @@ afterEach(() => {
 
 // A stand-in for the detached process, which writes the state that the real one does and ends when its stop file
 // appears. It reads the settings from the environment variable that the main step sets, and writes them to the log.
-function fakeServe(side: 'host' | 'join', state: object): string {
+function fakeServe(side: 'host' | 'work', state: object): string {
   const script = join(mkdtempSync(join(tmpdir(), 'actions-tunnel-fake-')), 'serve.cjs');
-  const variable = side === 'host' ? 'ACTIONS_TUNNEL_HOST_SETTINGS' : 'ACTIONS_TUNNEL_JOIN_SETTINGS';
+  const variable = side === 'host' ? 'ACTIONS_TUNNEL_HOST_SETTINGS' : 'ACTIONS_TUNNEL_WORK_SETTINGS';
   writeFileSync(
     script,
     `
     const fs = require('node:fs');
     const path = require('node:path');
     const settings = JSON.parse(process.env.${variable});
-    const base = path.join(process.env.RUNNER_TEMP, 'actions-tunnel-${side}-' + settings.name);
+    const base = path.join(process.env.RUNNER_TEMP, 'actions-tunnel-${side === 'work' ? 'join' : side}-' + settings.name);
     console.log('settings ' + JSON.stringify(settings));
     console.log('::add-mask::hidden-secret');
     console.log('::set-output name=x::y');
@@ -192,17 +192,17 @@ describe('the host action', () => {
   });
 });
 
-describe('the join action', () => {
+describe('the work action', () => {
   it('reads its inputs with their defaults', () => {
     actionEnv({});
-    expect(readJoinInputs()).toEqual({
+    expect(readWorkInputs()).toEqual({
       name: 'tunnel',
       services: undefined,
       scope: 'actions-tunnel',
       timeoutSeconds: 300,
     });
     actionEnv({ name: 'my-db', services: 'echo, cache', scope: 'other', timeout: '30' });
-    expect(readJoinInputs()).toEqual({
+    expect(readWorkInputs()).toEqual({
       name: 'my-db',
       services: ['echo', 'cache'],
       scope: 'other',
@@ -217,14 +217,14 @@ describe('the join action', () => {
     [{ scope: 'Not Scope' }, 'The scope of a channel must be lower case words'],
   ])('fails on bad inputs %j before anything starts', async (inputs, reason) => {
     const env = actionEnv(inputs);
-    await expect(joinMain('missing.mjs')).rejects.toThrow(reason);
+    await expect(workMain('missing.mjs')).rejects.toThrow(reason);
     expect(env.states()).toEqual({});
   });
 
   it('joins, reports the local port of each service, and tells the host when it is done', async () => {
     const env = actionEnv({ name: 'my-db', timeout: '30' });
     info();
-    await joinMain(fakeServe('join', { status: 'ready', ports: { echo: 41234, 'my-cache': 41235 } }));
+    await workMain(fakeServe('work', { status: 'ready', ports: { echo: 41234, 'my-cache': 41235 } }));
     expect(env.outputs()).toEqual({
       ports: '{"echo":41234,"my-cache":41235}',
       'port-echo': '41234',
@@ -235,7 +235,7 @@ describe('the join action', () => {
 
     const artifacts = new MemoryArtifacts();
     env.carryState();
-    await joinPost(artifacts.client());
+    await workPost(artifacts.client());
     expect(isAlive(pid)).toBe(false);
     expect(await countLeft('my-db', artifacts.client())).toBe(1);
   });
@@ -244,12 +244,12 @@ describe('the join action', () => {
     const env = actionEnv({ name: 'my-db' });
     info();
     await expect(
-      joinMain(fakeServe('join', { status: 'failed', error: 'The host failed: Nothing listens on port 1.' })),
+      workMain(fakeServe('work', { status: 'failed', error: 'The host failed: Nothing listens on port 1.' })),
     ).rejects.toThrow('The host failed: Nothing listens on port 1.');
     expect(env.states()).toMatchObject({ name: 'my-db' });
     env.carryState();
     const artifacts = new MemoryArtifacts();
-    await joinPost(artifacts.client());
+    await workPost(artifacts.client());
     expect(await countLeft('my-db', artifacts.client())).toBe(1);
   });
 
@@ -258,26 +258,26 @@ describe('the join action', () => {
     info();
     const script = join(mkdtempSync(join(tmpdir(), 'actions-tunnel-fake-')), 'exit.cjs');
     writeFileSync(script, 'process.exit(0);');
-    await expect(joinMain(script)).rejects.toThrow('The process that serves the channel stopped before it was ready.');
+    await expect(workMain(script)).rejects.toThrow('The process that serves the channel stopped before it was ready.');
     expect(env.states().pid).toBeUndefined();
     env.carryState();
     const artifacts = new MemoryArtifacts();
-    await joinPost(artifacts.client());
+    await workPost(artifacts.client());
     expect(await countLeft('my-db', artifacts.client())).toBe(1);
   });
 
   it('tells the host nothing when it never started', async () => {
     actionEnv({});
     const lines = info();
-    await joinPost();
+    await workPost();
     expect(lines).toHaveBeenCalledWith('The worker did not start, so there is nothing to close.');
   });
 
   it('serves a failure into its state when the host never publishes', async () => {
     actionEnv({ timeout: '1' });
     const logs = vi.spyOn(console, 'log').mockImplementation(() => undefined);
-    await joinServe({
-      ACTIONS_TUNNEL_JOIN_SETTINGS: JSON.stringify({ ...readJoinInputs(), services: ['echo'] }),
+    await workServe({
+      ACTIONS_TUNNEL_WORK_SETTINGS: JSON.stringify({ ...readWorkInputs(), services: ['echo'] }),
     });
     const state = await readState(filesOf('join', 'tunnel').state);
     expect(state).toMatchObject({

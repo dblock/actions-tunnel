@@ -9,7 +9,7 @@ inputs:
     description: The services to share, as name=port pairs separated by commas or new lines, such as mongo=27017, cache=6379. A name is lower case letters and digits joined by hyphens, and the port is where the service listens on this runner.
     required: true
   name:
-    description: How workers find this host, which the name input of their join action must match. To run more than one host in a workflow, give each its own name.
+    description: How workers find this host, which the name input of their work action must match. To run more than one host in a workflow, give each its own name.
     default: tunnel
   auth:
     description: How jobs prove that they belong to the run before they reach a service. auto uses GitHub OIDC tokens, which take the id-token permission, and in pull requests from forks a key that the host saves in the Actions cache. oidc uses OIDC tokens alone. key uses the key alone. none leaves the services open.
@@ -21,7 +21,7 @@ inputs:
     description: How to expose the services, pinggy (an ssh tunnel through Pinggy's free TCP tunnels, which close after 60 minutes) or bore, optionally with a server, such as bore://bore.example.com.
     default: pinggy
   scope:
-    description: What the channel puts on the wire and in the run's cache, which the join action must share. Change it only to keep two products in one run apart.
+    description: What the channel puts on the wire and in the run's cache, which the work action must share. Change it only to keep two products in one run apart.
     default: actions-tunnel
   allow:
     description: GitHub logins, separated by commas or new lines, whose ssh keys may also connect from outside the run, such as dblock, octocat. They sign each connection with a key from github.com/<login>.keys, in addition to the proof that auth asks of jobs. It takes TLS, so it does not go with encrypt false or auth none.

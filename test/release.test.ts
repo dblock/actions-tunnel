@@ -9,13 +9,13 @@ import { simulatedGitHub } from './helpers/github.js';
 
 const root = new URL('..', import.meta.url).pathname;
 const packageJson = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as { version: string };
-const actions = ['host', 'join'];
+const actions = ['host', 'work'];
 const bundles = ['main.mjs', 'post.mjs', 'serve.mjs'];
 
 // A stand-in for the build, which bundles the actions with esbuild and compiles the package with tsc, and writes the
 // files that the real build writes.
 const build = `import { mkdirSync, writeFileSync } from 'node:fs';
-for (const action of ['host', 'join']) {
+for (const action of ['host', 'work']) {
   mkdirSync(action + '/dist', { recursive: true });
   for (const bundle of ['main', 'post', 'serve']) writeFileSync(action + '/dist/' + bundle + '.mjs', 'console.log("' + action + ' ' + bundle + '");\\n');
 }
@@ -72,7 +72,7 @@ async function fixture() {
     'docs/channel.md',
     'docs/security.md',
     'host/action.yml',
-    'join/action.yml',
+    'work/action.yml',
     'scripts/package-check.mjs',
   ]);
   await project.write('package.json', manifest + '\n');
@@ -136,7 +136,7 @@ describe('the release workflow', () => {
     // The documentation uses the floating tag, which the release moved, in the tag and on the default branch.
     for (const ref of ['v0.1.0', 'master']) {
       expect(await project.remoteFile(ref, 'README.md')).toMatch(/dblock\/actions-tunnel\/host@v0\b(?!\.)/);
-      expect(await project.remoteFile(ref, 'docs/actions.md')).toMatch(/dblock\/actions-tunnel\/join@v0\b(?!\.)/);
+      expect(await project.remoteFile(ref, 'docs/actions.md')).toMatch(/dblock\/actions-tunnel\/work@v0\b(?!\.)/);
     }
 
     // The archives are the exact bytes that were published and hosted.
@@ -178,7 +178,7 @@ describe('the documentation pins', () => {
     const major = packageJson.version.split('.')[0];
     for (const path of ['README.md', 'docs/actions.md']) {
       const pins = [
-        ...readFileSync(join(root, path), 'utf8').matchAll(/dblock\/actions-tunnel\/(?:host|join)@(v[\w.]+)/g),
+        ...readFileSync(join(root, path), 'utf8').matchAll(/dblock\/actions-tunnel\/(?:host|work)@(v[\w.]+)/g),
       ];
       expect(pins.length, path).toBeGreaterThan(0);
       for (const [, tag] of pins) expect(tag, path).toBe(`v${major}`);

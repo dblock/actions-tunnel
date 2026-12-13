@@ -25,7 +25,7 @@ Spelling uses reviewed vocabulary in `.spellcheck.txt`:
 - Add a word only after checking that the text is not a typo.
 - Keep the file sorted, and do not exclude files to silence the check.
 
-The Markdown in `README.md` and `docs` is checked beyond style: `test/docs-examples.test.ts` parses every `yaml` block and checks that the actions and inputs it uses exist in this repository. [Actions](docs/actions.md) must list every input and output of `host/action.yml` and `join/action.yml`, and [Connect](docs/connect.md) describes the command that the package installs.
+The Markdown in `README.md` and `docs` is checked beyond style: `test/docs-examples.test.ts` parses every `yaml` block and checks that the actions and inputs it uses exist in this repository. [Actions](docs/actions.md) must list every input and output of `host/action.yml` and `work/action.yml`, and [Connect](docs/connect.md) describes the command that the package installs.
 
 ## Tests
 
@@ -36,12 +36,12 @@ Tests live in `test` and run with [Vitest](https://vitest.dev).
 - Keep coverage of `src` close to 100%, except for defensive fallbacks. Inspect both line and branch coverage, and report what stays uncovered and why.
 - Do not add trivial assertions to raise a number.
 
-- The tests in `test/entries` run the real entry points of the host and join actions, the scripts in `src/entries` that `build.mjs` bundles, in the test process, against real TCP services and the real gate. Only what GitHub and the tunnel services provide is a stand-in, in `test/helpers/actions.ts`: the inputs, logs, outputs, secrets and saved state of each job (`@actions/core`), the run's artifacts and cache in memory, the OIDC token service, and the tunnel, whose public address is the local port.
+- The tests in `test/entries` run the real entry points of the host and work actions, the scripts in `src/entries` that `build.mjs` bundles, in the test process, against real TCP services and the real gate. Only what GitHub and the tunnel services provide is a stand-in, in `test/helpers/actions.ts`: the inputs, logs, outputs, secrets and saved state of each job (`@actions/core`), the run's artifacts and cache in memory, the OIDC token service, and the tunnel, whose public address is the local port.
 - Each entry exports a `finished` promise that settles when its step is done, which the tests wait for, and coverage of `src` includes the entries. The detached `serve` entries run in the test process too, since a real tunnel is not available, with a small real process that stands for their pid and their output in the log file that the steps replay.
 
 ## Demos
 
-The `Demo Socket`, `Demo Valkey`, `Demo MongoDB` and `Demo Services` workflows run the `host` and `join` actions of the checkout through the public tunnels, with one worker on each of Linux, macOS and Windows, on every pull request.
+The `Demo Socket`, `Demo Valkey`, `Demo MongoDB` and `Demo Services` workflows run the `host` and `work` actions of the checkout through the public tunnels, with one worker on each of Linux, macOS and Windows, on every pull request.
 
 - Their scripts are plain Node.js modules in `demo`, which `npm run lint` checks, and `test/demo` tests their helpers.
 - Each demo fails unless the three workers see each other's writes to the shared service.

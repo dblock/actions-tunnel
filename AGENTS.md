@@ -2,7 +2,7 @@
 
 Read [CONTRIBUTING](CONTRIBUTING.md) and [DESIGN](DESIGN.md) before changing anything.
 
-actions-tunnel lets the jobs of one GitHub Actions workflow run securely share TCP services through a gated, TLS-encrypted public tunnel, with no secrets or account. It is a TypeScript package, `actions-tunnel`, and two actions, `host` and `join`, that wrap it. It is not a VPN: no UDP, no IP routing, no DNS names, no access rules, and nothing that outlives a run.
+actions-tunnel lets the jobs of one GitHub Actions workflow run securely share TCP services through a gated, TLS-encrypted public tunnel, with no secrets or account. It is a TypeScript package, `actions-tunnel`, and two actions, `host` and `work`, that wrap it. It is not a VPN: no UDP, no IP routing, no DNS names, no access rules, and nothing that outlives a run.
 
 ## Layout
 
@@ -13,8 +13,8 @@ actions-tunnel lets the jobs of one GitHub Actions workflow run securely share T
   - `detached.ts`, `host.ts` and `join.ts` hold the lifecycle of a channel that outlives its step.
   - `cli.ts`, `connect.ts`, `github.ts` and `zip.ts` are the `actions-tunnel connect` command, and `bin/actions-tunnel.mjs` is its thin entry, which `package.json` names in `bin` and `files`.
   - `action-inputs.ts` parses the inputs of the actions, and `src/actions` holds what each action's steps do.
-  - `src/entries` holds the small scripts that esbuild bundles into `host/dist` and `join/dist`, which are not committed.
-- `host` and `join` hold `action.yml` of the two actions, and `build.mjs` makes the bundles.
+  - `src/entries` holds the small scripts that esbuild bundles into `host/dist` and `work/dist`, which are not committed.
+- `host` and `work` hold `action.yml` of the two actions, and `build.mjs` makes the bundles.
 - `test` holds the Vitest tests, one file per source file or behavior:
   - `test/entries` runs the real entries of the actions against the stand-ins in `test/helpers/actions.ts`.
   - `test/helpers/service.ts` is the small TCP service that the tests put behind a gate.
@@ -32,13 +32,13 @@ actions-tunnel lets the jobs of one GitHub Actions workflow run securely share T
 
 README is for a first use: what the project does, installation, the smallest working workflow, and links. Everything else has a page of its own in `docs/`, and README links every page:
 
-- `docs/actions.md` has the inputs, outputs, requirements and confusable options of the actions. Keep it in step with `host/action.yml` and `join/action.yml`, which a test checks.
+- `docs/actions.md` has the inputs, outputs, requirements and confusable options of the actions. Keep it in step with `host/action.yml` and `work/action.yml`, which a test checks.
 - `docs/library.md` has the library example and the exported API, so update it when `src/index.ts` changes.
 - `docs/limits.md` has what the project is not and its limits, and `docs/tailscale.md` compares it with the Tailscale action.
 - `docs/troubleshooting.md` quotes the real error messages. Change it in the pull request that changes a message.
 - `docs/channel.md` and `docs/security.md` describe the interface, the compatibility rules and the gate, `docs/connect.md` the command that connects from outside the run, and `docs/demos.md` the demos.
 - `DESIGN.md` keeps the current design and its rationale, and links to these pages for what users see.
-- Every `yaml` block in `README.md` and `docs` must parse, and its `uses:` and `with:` must name real actions and inputs of this repository, which `test/docs-examples.test.ts` checks. The pins of `host@v0` and `join@v0` stay as they are, since the release moves the tag.
+- Every `yaml` block in `README.md` and `docs` must parse, and its `uses:` and `with:` must name real actions and inputs of this repository, which `test/docs-examples.test.ts` checks. The pins of `host@v0` and `work@v0` stay as they are, since the release moves the tag.
 
 ## Invariants
 
@@ -46,7 +46,7 @@ README is for a first use: what the project does, installation, the smallest wor
 - The tunnel's operator sees only TLS. Workers pin the host's per-run certificate and accept no other, whatever the tunnel's host is called.
 - The gate admits only the jobs of the same run. A change to the handshake that an older gate or passage cannot follow raises the version in the gate's greeting and says so in the documentation.
 - The actions never print the key, a token or the certificate's private key, and hide each line of one with `core.setSecret`. The detached process writes its output to a file that the steps print, with secrets hidden.
-- The post step of `host` is where the host waits for its workers and then holds its services open for the `hold` minutes, which are at most 60 and not above `timeout`, and the post step of `join` leaves the marker that the host counts, even when the worker failed. Keep `action.yml` and `docs/actions.md` in step, which a test checks.
+- The post step of `host` is where the host waits for its workers and then holds its services open for the `hold` minutes, which are at most 60 and not above `timeout`, and the post step of `work` leaves the marker that the host counts, even when the worker failed. Keep `action.yml` and `docs/actions.md` in step, which a test checks.
 - An ssh answer is checked before the gate looks for the service, and every refusal of one says the same to the client. It is signed in the namespace `actions-tunnel`, over the challenge, the service and the fingerprint of the gate's certificate, so a signature is good for one connection only. The gate verifies it in Node.js and never needs `ssh-keygen`.
 - The GitHub token of `connect` goes to GitHub's API alone, never to the redirect that serves the artifact and never to the gate or the tunnel, which see only signatures. The command signs only for the services that the host published.
 - The library holds no code that belongs to a user of it, such as a queue.
@@ -68,7 +68,7 @@ README is for a first use: what the project does, installation, the smallest wor
 - Work on topic branches named `<github login>/<topic>`, in small stacked pull requests of one coherent commit each. Merge with rebase merges only. Never push to `master`.
 - Do not merge, publish, tag or release without being asked.
 - Release automation is npm-package-release, pinned exactly together with the tag in `release.yml`. Upgrade both together.
-  - The tag has the `host/dist`, `join/dist` and `dist` bundles, and `master` never does.
+  - The tag has the `host/dist`, `work/dist` and `dist` bundles, and `master` never does.
   - Releasing, publishing, tagging, and removing the `pull_request` rule that the release needs, need authorization from the maintainer, as RELEASING says. Ordinary development still goes through pull requests.
 - Update the documentation and the changelog in the pull request that changes behavior. Markdown has one source line per paragraph and title-case headings, and the spelling vocabulary lives in `.spellcheck.txt`, which stays sorted.
 - GitHub Actions workflows are named Test, Lint, Package, Release, Benchmarks and the four `Demo` workflows, and Benchmarks runs only on demand.
