@@ -41,6 +41,7 @@ export interface ConnectOptions {
   // Where the tools that sign are, and the environment that they run with.
   keygen?: string;
   add?: string;
+  ssh?: string;
   log?: (line: string) => void;
   // How often to check that the tunnel is still there.
   keepaliveMs?: number;
@@ -131,6 +132,7 @@ export async function connect(options: ConnectOptions): Promise<Connection> {
     ...(options.match === undefined ? {} : { match: options.match }),
     ...(options.keygen === undefined ? {} : { keygen: options.keygen }),
     ...(options.add === undefined ? {} : { add: options.add }),
+    ...(options.ssh === undefined ? {} : { ssh: options.ssh }),
     env,
   };
   let joined;

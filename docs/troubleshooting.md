@@ -148,7 +148,7 @@ The key that signed is not an `ssh-ed25519` key that GitHub lists for the login,
 
 > The key type ssh-rsa is not supported; use an ssh-ed25519 key.
 
-Add the key to the agent with `ssh-add`, give a key file with `--key`, or install OpenSSH. Only `ssh-ed25519` keys work in this version.
+The agent is the one in `SSH_AUTH_SOCK`, or, when that has no `ssh-ed25519` key, the one that `ssh -G github.com` reports as `IdentityAgent`. Add the key to an agent with `ssh-add`, give a key file with `--key`, or install OpenSSH. Only `ssh-ed25519` keys work in this version.
 
 ### The Tunnel Closed
 

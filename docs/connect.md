@@ -4,7 +4,7 @@
 
 ## Requirements
 
-- Node.js 24 or later on your machine, and OpenSSH, which has `ssh-keygen` and, for a key in an agent, `ssh-add`.
+- Node.js 24 or later on your machine, and OpenSSH, which has `ssh-keygen` and, for a key in an agent, `ssh-add`, and `ssh` to find a configured agent.
 - A GitHub account with an `ssh-ed25519` key, which is listed at `https://github.com/<login>.keys`. Other kinds of key are not supported yet.
 - A GitHub token that can read the repository's Actions artifacts, from `GH_TOKEN` or `GITHUB_TOKEN`, or from `gh auth login`. It finds the run and downloads the endpoint. It goes to GitHub's API alone and never to the tunnel.
 - A host that lists your login in its `allow` input and, to stay open after its job's steps, a `hold`. See [Actions](actions.md#holding-a-run).
@@ -61,6 +61,8 @@ Press Ctrl-C to disconnect.
 ```
 
 Connect to `127.0.0.1:41234` with the client of your service, such as `psql`. It runs until you press Ctrl-C or the tunnel closes.
+
+The key comes from the agent in `SSH_AUTH_SOCK`. When that agent has no `ssh-ed25519` key, or there is no agent, the command uses the agent that your ssh configuration names with `IdentityAgent`, as `ssh -G github.com` reports it, such as the agent of 1Password. A key in `SSH_AUTH_SOCK` always wins, and the first error is the one that you see when neither agent has a key.
 
 | Option                    | Description                                                                                          |
 | ------------------------- | ---------------------------------------------------------------------------------------------------- |
