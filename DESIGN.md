@@ -29,6 +29,12 @@ The tunnel, the gate, the encryption and the passage make a private channel betw
 
 [Actions](docs/actions.md) lists their inputs, [Channel](docs/channel.md) says what stays the same between releases, and [Security](docs/security.md) says what the gate protects and how the handshake works.
 
+## Benchmarks
+
+The benchmarks in `bench` use the benchmark mode of Vitest, which runs on tinybench, the maintained benchmark library that Vitest itself depends on, so there is nothing to add and no timer of our own. bored-ci does the same. A benchmark sets up a real host and worker on loopback through a tunnel that goes nowhere, so that what it times is the gate, the passage and TLS, and it checks that it gets the expected result, such as an echo that equals the payload, before it times anything. Inputs come from a seeded generator, and files and workspaces are in owned temporary directories.
+
+The benchmarks that open many connections run a fixed number of times, not for a set time, because closed connections hold ports for a while. Nothing runs on pull requests. The workflow runs on demand, writes its table to the job summary and asserts no threshold, since shared runners vary too much to fail a change on a number.
+
 ## Status
 
 The package holds the channel, the tunnels and the lifecycle of a channel that outlives its step, which [bored-ci](https://github.com/dblock/bored-ci) uses to share a service between its jobs. The `host` and `join` actions wrap it for workflows.

@@ -1,0 +1,45 @@
+name: Benchmarks
+
+# Runs only on demand, from the Actions tab or with `gh workflow run benchmarks.yml --ref <branch>`, and never on pushes
+# or pull requests. It checks no change: it only writes the table of the quick profile to the job summary.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  benchmarks:
+    name: Benchmarks (Node ${{ matrix.entry.node }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        entry:
+          - { node: '24' }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.entry.node }}
+          cache: npm
+      - name: Install Dependencies
+        run: npm ci
+      - name: Run Benchmarks
+        run: |
+          # Vitest colors its output on Actions; strip the colors so that the summary shows plain text.
+          npm run -s bench:quick | sed 's/\x1b\[[0-9;]*m//g' | tee bench.txt
+          {
+            echo '## Benchmarks'
+            echo
+            echo "Quick profile on Node $(node --version), a few runs of each benchmark on a shared runner, so read it as a rough guide. Times are in milliseconds."
+            echo
+            echo '```text'
+            grep -v '^ *$' bench.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -22,6 +22,19 @@ Spelling uses reviewed vocabulary in `.spellcheck.txt`. Add a word only after ch
 
 Tests live in `test` and run with [Vitest](https://vitest.dev). Add focused behavior tests for every feature and fix, including errors and edge cases. Prefer real sockets, real processes and real TLS to mocks, and use `example.com` addresses in fixtures. Aim for coverage close to 100% of the code in `src`, inspect both line and branch coverage, and report what stays uncovered and why. Do not add trivial assertions to raise a number.
 
+## Benchmarks
+
+The benchmarks live in `bench` and run with the benchmark mode of Vitest, which runs on [tinybench](https://github.com/tinylibs/tinybench). They measure certificate creation, the endpoint, the handshake of a client through a passage and a gate on loopback, the throughput of 64 KiB, 1 MiB and 16 MiB payloads, many concurrent connections and the routing among several services, each with TLS on and off and with the three kinds of auth where they matter. Each benchmark checks that it gets the expected result before it is timed, such as an echo that equals the payload, and the inputs are seeded, so that runs compare.
+
+- `npm run bench` runs the full profile, which takes a minute and a half on macOS, and about 25 seconds elsewhere.
+- `npm run bench:quick` runs each benchmark a few times, to check that they work and to get a rough table.
+
+To compare a change, run `npm run bench` on the base and on the change, on the same idle machine, alternating a few times, and quote the medians and the Node.js version and the CPU in the pull request. Add or change a benchmark when you change what it measures.
+
+macOS keeps closed connections for half a minute and has ports for about 16,000 of them, so the benchmark of 500 concurrent connections waits half a minute before it starts, and it can fail with `EADDRNOTAVAIL` when something else just used the ports. Run it again after a minute.
+
+The `Benchmarks` workflow runs the quick profile once and writes the table to the job summary. It does not fail on slower numbers, since shared runners vary too much. It runs only on demand, from the Actions tab or with `gh workflow run benchmarks.yml --ref <branch>`, not on pushes or pull requests.
+
 ## Pull Requests
 
 - Work on a topic branch named `<github login>/<topic>`, such as `dblock/implementation`. Never push to `master`, which its ruleset protects.

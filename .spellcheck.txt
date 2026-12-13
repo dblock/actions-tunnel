@@ -12,6 +12,7 @@ OIDC
 Pinggy
 tailnet
 Tailscale
+tinybench
 TLS
 UDP
 Vitest

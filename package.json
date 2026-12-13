@@ -26,6 +26,8 @@
     "prepare": "tsc -p tsconfig.build.json",
     "build": "tsc -p tsconfig.build.json && node build.mjs",
     "test": "vitest run --coverage",
+    "bench": "vitest bench --run --no-file-parallelism --reporter=verbose",
+    "bench:quick": "BENCH_QUICK=1 vitest bench --run --no-file-parallelism --reporter=verbose",
     "lint": "npm run lint:code && npm run lint:docs",
     "lint:code": "tsc --noEmit && eslint . && prettier --check .",
     "lint:docs": "eslint --config eslint.config.markdown.mjs '**/*.md'",

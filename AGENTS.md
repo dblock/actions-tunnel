@@ -8,8 +8,8 @@ actions-tunnel lets the jobs of one GitHub Actions workflow run share a few TCP 
 
 - `src` holds the code, and `src/index.ts` is the public entry point of the package. `channel.ts` has `hostChannel` and `joinChannel`, `gate.ts` the gate and the passage, `certificate.ts`, `key.ts` and `oidc.ts` how jobs prove themselves, `endpoint.ts` and `artifacts.ts` the published endpoint, and `tunnels` the tunnel kinds. `detached.ts`, `host.ts` and `join.ts` hold the lifecycle of a channel that outlives its step, `action-inputs.ts` parses the inputs of the actions, and `src/actions` holds what each action's steps do.
 - `host` and `join` hold `action.yml` of the two actions, and `entries` the small scripts that esbuild bundles into `host/dist` and `join/dist`, which are not committed. `build.mjs` makes the bundles, and `docs/actions.md` documents every input and output.
-- `test` holds the Vitest tests, one file per source file or behavior. `test/helpers/service.ts` is the small TCP service that the tests put behind a gate.
-- `npr.config.js` configures the release, `scripts/package-check.mjs` installs the packed archive into a consumer, and `test/release.test.ts` runs the real release with simulated publication. `.github/workflows` holds the Test, Lint, Package and Release workflows, in title case, each in a file of its own.
+- `test` holds the Vitest tests, one file per source file or behavior. `test/helpers/service.ts` is the small TCP service that the tests put behind a gate. `bench` holds the benchmarks, which the tests, the coverage and the package leave out, and `benchmarks.yml` runs them on demand.
+- `npr.config.js` configures the release, `scripts/package-check.mjs` installs the packed archive into a consumer, and `test/release.test.ts` runs the real release with simulated publication. `.github/workflows` holds the Test, Lint, Package, Release and Benchmarks workflows, in title case, each in a file of its own.
 
 ## Invariants
 
@@ -25,10 +25,11 @@ actions-tunnel lets the jobs of one GitHub Actions workflow run share a few TCP 
 
 - `npm ci`, `npm test`, `npm run lint`, `npm run build`, `npm run package:check` and `npm run format`, as in CONTRIBUTING. Run `npm run lint`, `npm test` and `npm run build` before every commit.
 - `npm test` prints coverage. Keep it close to 100% for `src`.
+- `npm run bench` and `npm run bench:quick` run the benchmarks in `bench`. Keep them working when `src` changes, and run `npm run bench:quick` after a change to the gate, the passage, the certificate or the endpoint. A change that claims to make something faster reports the measured medians from `npm run bench` before and after, with the Node.js version and the CPU.
 
 ## Process
 
 - Topic branches `<github login>/<topic>` and small stacked pull requests, one coherent commit each, rebase merges only, as CONTRIBUTING says. Do not merge, publish, tag or release without being asked.
 - Release automation is npm-package-release, pinned exactly together with the tag in `release.yml`. Upgrade both together. The tag has the `host/dist`, `join/dist` and `dist` bundles, and `master` never does. Releasing, publishing and tagging, and removing the `pull_request` rule that the release needs, need authorization from the maintainer, as RELEASING says. Ordinary development still goes through pull requests.
 - Update the documentation and the changelog in the pull request that changes behavior. Markdown has one source line per paragraph and title-case headings, and the spelling vocabulary lives in `.spellcheck.txt`.
-- GitHub Actions workflows are named Test, Lint, Package and Release. Use one `matrix.entry` array of explicit combinations written as inline mappings, such as `- { node: '24' }`, and no `include` or `exclude`.
+- GitHub Actions workflows are named Test, Lint, Package, Release and Benchmarks, and Benchmarks runs only on demand. Use one `matrix.entry` array of explicit combinations written as inline mappings, such as `- { node: '24' }`, and no `include` or `exclude`.
