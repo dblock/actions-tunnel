@@ -1,5 +1,5 @@
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
@@ -7,13 +7,15 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { startFakeGithub, type FakeGithub } from './helpers/fake-github.js';
 import { startFakeHost } from './helpers/outside.js';
 import { BANNER, ServiceClient, startService } from './helpers/service.js';
-import { hasOpenSsh, keysOf, makeKey, SKIPPED, temporaryDirectory, type TestKey } from './helpers/ssh.js';
+import { keyFingerprint } from '../src/ssh.js';
+import { hasOpenSsh, keysOf, makeKey, SKIPPED, startAgent, temporaryDirectory, type TestKey } from './helpers/ssh.js';
 
 // Runs the command as the bin file of the package does, as a process of its own, against a fake GitHub on a local port and
 // a real host. The sources are bundled for the test, since the unit tests run without the compiled package.
 const dir = temporaryDirectory();
 const cli = join(dir, 'cli.mjs');
 const db = await startService();
+const fingerprintOf = (key: TestKey): string => keyFingerprint(Buffer.from(key.line.split(' ')[1]!, 'base64'));
 
 beforeAll(async () => {
   const source = fileURLToPath(new URL('../src/cli.ts', import.meta.url));
@@ -139,7 +141,44 @@ describe.skipIf(!hasOpenSsh)(`the actions-tunnel process (${SKIPPED})`, () => {
     running.child.kill('SIGINT');
     expect(await running.exited).toBe(0);
     expect(running.out.at(-1)).toBe('Disconnected.');
-    expect(running.err).toEqual([]);
+    expect(running.err).toEqual([
+      `Signing as alice with the ssh-ed25519 key ${fingerprintOf(alice)} (alice@example.com) from the key file.`,
+    ]);
+  });
+
+  it('says once which key of ssh-agent signs, for a service or many, without a path or key material', async () => {
+    const rsa = makeKey(dir, 'rsa-signer', 'rsa', 'rsa@example.com');
+    const github = await startFakeGithub();
+    closers.push(() => github.close());
+    github.addRun({ id: 42 });
+    const host = await startFakeHost(
+      { db: db.port, cache: db.port },
+      { allow: ['alice'], sshKeys: keysOf({ alice: [rsa] }) },
+    );
+    closers.push(() => host.channel.close());
+    await host.publishTo(github, 42);
+    const agent = await startAgent(temporaryDirectory(), [rsa]);
+    closers.push(async () => agent.stop());
+    const running = start(
+      ['connect', 'o/r', '--login', 'alice'],
+      environment(github, { SSH_AUTH_SOCK: agent.env.SSH_AUTH_SOCK }),
+    );
+    await running.waitFor('Press Ctrl-C to disconnect.');
+    for (const line of running.out.slice(1, 3)) {
+      const port = Number(/:(\d+)$/.exec(line)![1]);
+      const client = await ServiceClient.open({ host: '127.0.0.1', port }, 5_000, BANNER);
+      expect(await client.ask('hi')).toBe('echo: hi');
+      client.close();
+    }
+    running.child.kill('SIGINT');
+    expect(await running.exited).toBe(0);
+    expect(running.err).toEqual([
+      `Signing as alice with the ssh-rsa key ${fingerprintOf(rsa)} (rsa@example.com) from ssh-agent.`,
+    ]);
+    const everything = [...running.out, ...running.err].join('\n');
+    expect(everything).not.toContain(dir);
+    expect(everything).not.toContain('PRIVATE KEY');
+    expect(everything).not.toContain(readFileSync(rsa.file, 'utf8').split('\n')[1]!);
   });
 
   it('listens on the port that it is given for a service', async () => {
@@ -189,7 +228,10 @@ describe.skipIf(!hasOpenSsh)(`the actions-tunnel process (${SKIPPED})`, () => {
     const stranger = makeKey(dir, 'stranger');
     const refused = start(['connect', 'o/r', '--key', stranger.file, '--login', 'alice'], environment(other));
     expect(await refused.exited).toBe(1);
-    expect(refused.err[0]).toMatch(/^The host did not accept the ssh key of alice;/);
+    expect(refused.err[0]).toMatch(
+      /^Signing as alice with the ssh-ed25519 key SHA256:\S+ \(stranger@example.com\) from the key file\.$/,
+    );
+    expect(refused.err[1]).toMatch(/^The host did not accept the ssh key of alice;/);
   });
 
   it('prints the usage and exits with 2 for a command that it does not know', async () => {

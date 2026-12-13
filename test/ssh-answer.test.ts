@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { certificateFingerprint, makeCertificate } from '../src/certificate.js';
-import { sshAnswer } from '../src/ssh-answer.js';
+import { sshAnswer, type SigningKey } from '../src/ssh-answer.js';
 import { keyFingerprint, signedMessage, verifySignature } from '../src/ssh.js';
 import { hasOpenSsh, makeKey, SKIPPED, startAgent, temporaryDirectory, type TestKey } from './helpers/ssh.js';
 
@@ -65,6 +65,40 @@ describe.skipIf(!hasOpenSsh)(`sshAnswer with ssh-keygen (${SKIPPED})`, () => {
         signedMessage('abc', 'db', certificateFingerprint(other.cert)),
       ),
     ).toThrow('The signature does not match the message.');
+  });
+
+  it('reports the key file that signs: a private file with a .pub next to it, a public file, and a private file alone', async () => {
+    const seen: SigningKey[] = [];
+    const onKey = (key: SigningKey) => seen.push(key);
+    const rsa = makeKey(dir, 'file-report-rsa', 'rsa', 'rsa@file');
+    const lone = makeKey(dir, 'file-report-lone', 'ed25519');
+    rmSync(lone.publicFile);
+    for (const key of [alice.file, bob.publicFile, rsa.file, lone.file]) {
+      await sshAnswer({ login: 'alice', service: 'db', cert, key, onKey })('abc');
+    }
+    const fingerprint = (key: TestKey) => keyFingerprint(Buffer.from(key.line.split(' ')[1]!, 'base64'));
+    expect(seen).toEqual([
+      { type: 'ssh-ed25519', fingerprint: fingerprint(alice), comment: 'alice@laptop', source: 'key-file' },
+      { type: 'ssh-ed25519', fingerprint: fingerprint(bob), comment: 'bob@desktop', source: 'key-file' },
+      { type: 'ssh-rsa', fingerprint: fingerprint(rsa), comment: 'rsa@file', source: 'key-file' },
+      { type: 'ssh-ed25519', fingerprint: fingerprint(lone), source: 'key-file' },
+    ]);
+    expect(JSON.stringify(seen)).not.toContain(dir);
+  });
+
+  it('does not report a key that fails to sign', async () => {
+    const seen: SigningKey[] = [];
+    await expect(
+      sshAnswer({
+        login: 'alice',
+        service: 'db',
+        cert,
+        key: join(dir, 'missing'),
+        env: { PATH: '' },
+        onKey: (k) => seen.push(k),
+      })('abc'),
+    ).rejects.toThrow();
+    expect(seen).toEqual([]);
   });
 
   it('leaves nothing of the message in the temporary directory', async () => {
@@ -191,6 +225,44 @@ describe.skipIf(!hasOpenSsh)(`sshAnswer with ssh-keygen (${SKIPPED})`, () => {
       chmodSync(decoy, 0o600);
       const wins = await sshAnswer({ login: 'alice', service: 'db', cert, env: agent.env, key: decoy })('abc');
       expect(check(wins, 'abc').key.toString('base64')).toContain(alice.line.split(' ')[1]!);
+    });
+
+    it('reports the key of the agent that signs, with its comment and no key material', async () => {
+      const rsa = makeKey(dir, 'agent-report-rsa', 'rsa', 'rsa@report');
+      const held = await startAgent(temporaryDirectory(), [rsa, alice]);
+      try {
+        const seen: SigningKey[] = [];
+        const onKey = (key: SigningKey) => seen.push(key);
+        const make = (key?: string) =>
+          sshAnswer({
+            login: 'alice',
+            service: 'db',
+            cert,
+            env: held.env,
+            ssh: unconfigured,
+            onKey,
+            ...(key ? { key } : {}),
+          });
+        await make()('abc');
+        await make('alice@laptop')('abc');
+        expect(seen).toEqual([
+          {
+            type: 'ssh-rsa',
+            fingerprint: expect.stringMatching(/^SHA256:\S+$/),
+            comment: 'rsa@report',
+            source: 'agent',
+          },
+          {
+            type: 'ssh-ed25519',
+            fingerprint: keyFingerprint(Buffer.from(alice.line.split(' ')[1]!, 'base64')),
+            comment: 'alice@laptop',
+            source: 'agent',
+          },
+        ]);
+        expect(JSON.stringify(seen)).not.toContain('PRIVATE');
+      } finally {
+        held.stop();
+      }
     });
 
     it('signs with a public key file, since the agent holds the private key', async () => {

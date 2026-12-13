@@ -140,6 +140,12 @@ Add the login to the `allow` input of the host, or pass the one that it allows w
 
 The key that signed is not an `ssh-ed25519` key, or an `ssh-rsa` key of 2048 bits or more, that GitHub lists for the login, or GitHub did not answer the host in time. Add the key to the account, which lists its keys at `https://github.com/<login>.keys`, or name another with `--key`. The host's log says which in a line that starts with `Refused an ssh answer:`.
 
+### Which Key Signs
+
+> Signing as dblock with the ssh-ed25519 key SHA256:... (dblock@laptop) from ssh-agent.
+
+The command prints this line to standard error once for each key that signs. The fingerprint is the one that `ssh-keygen -l` and `ssh-add -l` print, so compare it with them, or with the keys that `https://github.com/<login>.keys` lists. The comment is the one of the public key, and is missing when the key has none, or when the key file is private and has no `.pub` file next to it. `from ssh-agent` means that an agent holds the key, and `from the key file` that `--key` named a file. When the host does not accept the key, this line names the key to add to the GitHub account.
+
 ### The Key Cannot Sign
 
 > ssh-agent holds no ssh-ed25519 key or ssh-rsa key of 2048 bits or more; add one with ssh-add, or name a key file.

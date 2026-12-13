@@ -5,7 +5,7 @@ import { message, type Endpoint } from './client.js';
 import { joinOutside } from './channel.js';
 import { artifactName, parseChannelEndpoint, type PublishedChannel } from './endpoint.js';
 import { Github, type Run } from './github.js';
-import { sshAnswer } from './ssh-answer.js';
+import { sshAnswer, type SigningKey } from './ssh-answer.js';
 import { checkLogin, REFUSED } from './ssh.js';
 import { isServiceName } from './scope.js';
 import { readZipFile } from './zip.js';
@@ -42,6 +42,9 @@ export interface ConnectOptions {
   add?: string;
   ssh?: string;
   log?: (line: string) => void;
+  // Called once for each distinct key that signs, the first time it does, with its public fingerprint and comment, and
+  // the login that it signs as.
+  onKey?: (key: SigningKey, login: string) => void;
   // How often to check that the tunnel is still there.
   keepaliveMs?: number;
 }
@@ -133,12 +136,18 @@ export async function connect(options: ConnectOptions): Promise<Connection> {
     ...(options.ssh === undefined ? {} : { ssh: options.ssh }),
     env,
   };
+  const reported = new Set<string>();
+  const onKey = (signing: SigningKey): void => {
+    if (reported.has(signing.fingerprint)) return;
+    reported.add(signing.fingerprint);
+    options.onKey?.(signing, login);
+  };
   let joined;
   try {
     joined = await joinOutside(published, {
       log,
       ...(options.ports ? { ports: options.ports } : {}),
-      answer: (service) => sshAnswer({ login, service, cert: published.cert ?? '', ...key }),
+      answer: (service) => sshAnswer({ login, service, cert: published.cert ?? '', ...key, onKey }),
     });
   } catch (error) {
     const { code, port } = error as { code?: unknown; port?: unknown };

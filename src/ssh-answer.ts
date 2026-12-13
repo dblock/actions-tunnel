@@ -14,6 +14,17 @@ import { checkLogin, keyFingerprint, NAMESPACE, parsePublicKey, signedMessage, v
 
 const run = promisify(execFile);
 
+// The key that signs, as far as its public part says. Nothing of the private key is in it.
+export interface SigningKey {
+  type: 'ssh-ed25519' | 'ssh-rsa';
+  // The SHA256: fingerprint, as ssh-keygen -l prints it.
+  fingerprint: string;
+  // The comment of the public key, when it is known. A private key file has one only when a .pub file is next to it.
+  comment?: string;
+  // Whether ssh-agent holds the key, or a key file was given.
+  source: 'agent' | 'key-file';
+}
+
 export interface SshAnswerOptions {
   // The GitHub login that the key belongs to.
   login: string;
@@ -32,6 +43,9 @@ export interface SshAnswerOptions {
   keygen?: string;
   add?: string;
   ssh?: string;
+  // Called with the key after it has signed, for each answer, so a caller that prints it should print each fingerprint
+  // once. It gets the public fingerprint and comment only.
+  onKey?: (key: SigningKey) => void;
 }
 
 // Runs a program with an argument list and no shell, and says in a sentence why it failed.
@@ -155,12 +169,24 @@ async function isFile(value: string | undefined): Promise<boolean> {
   return (await stat(value).catch(() => undefined))?.isFile() === true;
 }
 
+// The comment of a public key line, or of the .pub file next to a private key file when it holds the same key.
+async function commentOf(file: string, blob: Buffer): Promise<string | undefined> {
+  for (const path of [file, `${file}.pub`]) {
+    const [type, data, ...words] = (await readFile(path, 'utf8').catch(() => '')).trim().split(/\s+/);
+    if (type !== undefined && data !== undefined && Buffer.from(data, 'base64').equals(blob)) {
+      return words.length === 0 ? undefined : words.join(' ');
+    }
+  }
+  return undefined;
+}
+
 // Signs a message with ssh-keygen in the namespace of this project, and returns the binary signature in base64.
 async function sign(options: SshAnswerOptions, text: string): Promise<string> {
   const { keygen = 'ssh-keygen' } = options;
   const dir = await mkdtemp(join(tmpdir(), 'actions-tunnel-ssh-'));
   try {
     let key = (await isFile(options.key)) ? options.key : undefined;
+    const fromAgent = key === undefined;
     let env = options.env;
     if (key === undefined) {
       key = join(dir, 'agent.pub');
@@ -180,10 +206,20 @@ async function sign(options: SshAnswerOptions, text: string): Promise<string> {
       .filter((line) => line !== '' && !line.startsWith('-----'))
       .join('');
     // Check the signature as the gate will, so that a key that it would refuse fails here with the reason.
+    let blob: Buffer;
     try {
-      verifySignature(Buffer.from(signature, 'base64'), text);
+      blob = verifySignature(Buffer.from(signature, 'base64'), text);
     } catch (error) {
       throw new Error(`The gate would not accept this key: ${message(error)}`, { cause: error });
+    }
+    if (options.onKey) {
+      const comment = await commentOf(key, blob);
+      options.onKey({
+        type: parsePublicKey(blob).type,
+        fingerprint: keyFingerprint(blob),
+        ...(comment === undefined ? {} : { comment }),
+        source: fromAgent ? 'agent' : 'key-file',
+      });
     }
     return signature;
   } finally {
