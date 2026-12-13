@@ -14,6 +14,8 @@ The host hosts a channel in front of named services with `hostChannel`, and publ
 - **`joinChannel`** takes the published endpoint and returns `services`, a local address for each service that it joins, through passages that answer the gate. It joins every service that the host published, or only those in its `services` option, and fails with the services that the host published when it is given another name. Each connection goes through the gate on its own, so a service that fails does not close the others. It fails with the gate's reason when the gate refuses the job.
 - **`discoverChannelEndpoint`** waits for the host to publish its endpoint. When the host fails first, it publishes the error with `publishFailure`, and workers fail at once with a `HostFailedError` rather than wait.
 
+A host that is told to hold its services open after its job's steps looks for a release marker while it does, an artifact named `<name>-release-<run attempt>-<id>`, which `publishRelease` uploads. It is apart from the markers of workers, so that a release is never counted as a worker that is done.
+
 The endpoint is an artifact named `<id>-endpoint-<run attempt>` that holds the tunnel's host and port, how to get through (`oidc`, `key` or `none`), the names of the services, the certificate when the gate speaks TLS, the GitHub logins in `allow` when there are any, and any strings that the host adds. The names are a non-empty list in `services`. Their ports are the host's own and are never published. [Security](security.md) says what the gate protects.
 
 A scope names what the channel puts on the wire and in the run's cache. It is `actions-tunnel` unless the host and the workers are given another, so that two products in one run cannot meet each other's keys.

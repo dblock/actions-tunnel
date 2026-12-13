@@ -23,6 +23,7 @@ describe('the entry point', () => {
       'pollInterval',
       'publishChannelEndpoint',
       'publishFailure',
+      'publishRelease',
       'serveHost',
       'serveJoin',
       'sshAnswer',

@@ -22,6 +22,16 @@ A service works when its clients keep talking to the address that they connected
 - MongoDB replica sets and sharded clusters do not work, since they tell their clients to connect to the host names of their members, which do not exist outside the host job.
 - Services that open further connections to other ports of the host, such as FTP in passive mode, do not work, since only the ports in `services` are shared.
 
+## Holding a Run
+
+`hold` keeps the host's services open after its job's steps, so a person can connect to a failed run. What to know before you use it:
+
+- **A held job costs runner minutes.** The job is still running while it holds, up to the `hold` minutes, which are at most 60 and not more than `timeout`.
+- **A free Pinggy tunnel closes 60 minutes after it opens,** whatever the hold says, and the hold starts after the job's steps. Use `tunnel: bore` for a longer one.
+- **Held jobs expose what the job can reach.** Whoever gets in through the gate can use every service that the host shares, and the secrets in the runner's environment are not behind the gate, so hold only runs that you can afford to open to the people that you allow.
+- **Do not use it in jobs that run pull requests from forks.** Their code can ask for a hold, and runs of the base repository that a fork's author triggers should never stay open. Set `hold` only in workflows of branches and pull requests of the repository itself.
+- **A hold ends** after its minutes, or when a job of the run releases the host. A release is an artifact named `<name>-release-<run attempt>-<id>`, which `publishRelease` in the [library](library.md#exported-functions-and-types) uploads.
+
 ## Pull Requests From Forks
 
 Pull requests from forks get no OIDC tokens and no secrets, so the answer to a challenge cannot be a token. Pick the `auth` mode for them:

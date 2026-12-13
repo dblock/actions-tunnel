@@ -66,6 +66,7 @@ describe('the host action', () => {
       startTimeoutSeconds: 60,
       workers: undefined,
       timeoutSeconds: 3600,
+      holdMinutes: 0,
     });
     actionEnv({
       ...hostInputs,
@@ -75,6 +76,7 @@ describe('the host action', () => {
       tunnel: 'bore://bore.example.com',
       scope: 'other',
       allow: 'DBlock, octocat',
+      hold: '0',
       'start-timeout': '5',
     });
     expect(readHostInputs()).toMatchObject({

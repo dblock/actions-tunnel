@@ -2,7 +2,7 @@ import type { ArtifactClient } from '@actions/artifact';
 import * as actionsCache from '@actions/cache';
 import * as core from '@actions/core';
 import { rm } from 'node:fs/promises';
-import { parseAllow, parseName, parseSeconds, parseServices, parseWorkers } from '../action-inputs.js';
+import { parseAllow, parseHold, parseName, parseSeconds, parseServices, parseWorkers } from '../action-inputs.js';
 import { actionsKeyCache } from '../channel.js';
 import { filesOf, readState, stopDetached, type Files } from '../detached.js';
 import { finishHost, serveHost, startHost } from '../host.js';
@@ -34,6 +34,8 @@ export interface HostSettings {
 export interface HostInputs extends HostSettings {
   workers: number | undefined;
   timeoutSeconds: number;
+  // How many minutes the post step keeps the services open after the workers are done.
+  holdMinutes: number;
 }
 
 const input = (name: string) => core.getInput(name);
@@ -42,6 +44,7 @@ const input = (name: string) => core.getInput(name);
 export function readHostInputs(): HostInputs {
   const tunnel = input('tunnel').trim() || 'pinggy';
   parseTunnel(tunnel);
+  const timeoutSeconds = parseSeconds('timeout', input('timeout'), 3600);
   return {
     name: parseName(input('name')),
     services: parseServices(input('services')),
@@ -52,13 +55,14 @@ export function readHostInputs(): HostInputs {
     allow: parseAllow(input('allow')),
     startTimeoutSeconds: parseSeconds('start-timeout', input('start-timeout'), 60),
     workers: parseWorkers(input('workers')),
-    timeoutSeconds: parseSeconds('timeout', input('timeout'), 3600),
+    timeoutSeconds,
+    holdMinutes: parseHold(input('hold'), timeoutSeconds),
   };
 }
 
 // The main step: starts the host and waits until it is ready, and fails with the reason when it is not.
 export async function hostMain(entry: string): Promise<void> {
-  const { workers, timeoutSeconds, ...settings } = readHostInputs();
+  const { workers, timeoutSeconds, holdMinutes, ...settings } = readHostInputs();
   const { kind } = parseTunnel(settings.tunnel);
   if (workers !== undefined && kind.expiresMinutes !== undefined && timeoutSeconds > kind.expiresMinutes * 60) {
     core.warning(
@@ -78,6 +82,7 @@ export async function hostMain(entry: string): Promise<void> {
     core.saveState('name', settings.name);
     core.saveState('files', JSON.stringify(files));
     core.saveState('timeout', String(timeoutSeconds));
+    core.saveState('hold', String(holdMinutes));
     if (workers !== undefined) core.saveState('workers', String(workers));
     core.setOutput('address', started.state.endpoint ?? '');
     core.info(`The host serves ${Object.keys(settings.services).join(', ')} at ${started.state.endpoint}.`);
@@ -124,6 +129,7 @@ export async function hostPost(artifacts?: ArtifactClient): Promise<void> {
   const workersText = core.getState('workers');
   const workers = workersText === '' ? undefined : Number(workersText);
   const timeoutSeconds = Number(core.getState('timeout'));
+  const holdMinutes = Number(core.getState('hold'));
   if (workers !== undefined)
     core.info(`Waiting up to ${timeoutSeconds} second(s) for ${workers} worker(s) to be done.`);
   const left = await finishHost({
@@ -132,6 +138,7 @@ export async function hostPost(artifacts?: ArtifactClient): Promise<void> {
     pid,
     ...(workers === undefined ? {} : { workers }),
     timeoutMs: timeoutSeconds * 1000,
+    holdMs: holdMinutes * 60_000,
     ...(artifacts ? { artifacts } : {}),
     log: (line) => core.info(line),
   });

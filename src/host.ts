@@ -12,7 +12,7 @@ import {
   type Files,
   type State,
 } from './detached.js';
-import { publishFailure, waitForLeft } from './endpoint.js';
+import { holdOpen, publishFailure, waitForLeft } from './endpoint.js';
 
 // A channel that a workflow's host job keeps open for the rest of the job, in three parts that an action calls:
 // serveHost runs in the process that startHost starts detached, and finishHost, in the post step, waits for the workers
@@ -107,18 +107,24 @@ export interface FinishHostOptions {
   // How many workers to wait for, and for how long, before the channel closes.
   workers?: number;
   timeoutMs?: number;
+  // How long to keep the services open after the workers are done, or for a host with no workers at the end of its job,
+  // unless a job releases it first. Nothing, or 0, closes the channel at once.
+  holdMs?: number;
   log: (line: string) => void;
   artifacts?: ArtifactClient;
   graceMs?: number;
   intervalMs?: number;
 }
 
-// Waits for the workers that are expected to be done, and closes the channel. Returns how many were done, which is
-// fewer than expected when the timeout came first, and nothing when it did not wait.
+// Waits for the workers that are expected to be done, holds the services open for as long as it is asked to, and closes
+// the channel. Returns how many workers were done, which is fewer than expected when the timeout came first, and
+// nothing when it did not wait.
 export async function finishHost(options: FinishHostOptions): Promise<number | undefined> {
-  const { name, files, pid, workers, timeoutMs = 3_600_000, log, artifacts, graceMs, intervalMs } = options;
+  const { name, files, pid, workers, timeoutMs = 3_600_000, holdMs = 0, log, artifacts, graceMs, intervalMs } = options;
   const left =
     workers === undefined ? undefined : await waitForLeft(name, workers, timeoutMs, log, artifacts, intervalMs);
+  if (holdMs > 0)
+    await holdOpen({ name, holdMs, log, ...(artifacts ? { artifacts } : {}), ...(intervalMs ? { intervalMs } : {}) });
   await stopDetached(files, pid, graceMs);
   return left;
 }

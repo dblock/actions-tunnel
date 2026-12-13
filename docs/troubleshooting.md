@@ -22,6 +22,22 @@ The job has no `id-token: write` permission, which `auth: auto` needs outside pu
 
 The cache did not take the key, for example because its quota is used up. Retry, or use `auth: oidc` in runs that can get a token.
 
+### The Hold Is Not Allowed
+
+> Input hold must be a whole number of minutes from 0 to 60, not "61".
+
+> Input hold must not be longer than timeout, which is 60 second(s), and 2 minute(s) are longer.
+
+`hold` is a whole number of minutes, at most 60, and not longer than the `timeout` that bounds the post step, which is in seconds. Lower `hold` or raise `timeout`.
+
+### The Host Holds the Services Open
+
+> The host holds the services open for 29 more minute(s).
+
+> The time to hold the services open is over.
+
+Not an error. The post step of `host` is holding the services because `hold` is set, and says so every minute. It ends when the time is up or a job releases the host, as in [Limits](limits.md#holding-a-run).
+
 ### Allowed Logins Take TLS
 
 > The allowed logins prove themselves with a signature that is tied to the gate's certificate, which takes TLS, so the host runs nothing rather than send the traffic in the clear; set encrypt to true and auth to auto, oidc or key, or leave allow empty.

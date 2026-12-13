@@ -1,5 +1,6 @@
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import { HOST_SETTINGS } from '../../src/actions/host.js';
+import { publishRelease } from '../../src/endpoint.js';
 import { eachRun, job, runEntry, actions } from '../helpers/actions.js';
 import { startService } from '../helpers/service.js';
 
@@ -107,6 +108,31 @@ describe('the host entries', () => {
     };
     expect(published).toMatchObject({ auth: 'key', allow: ['dblock', 'octocat'] });
     await host.post();
+  });
+
+  it('holds the services open in the post step until a job releases the host, and says so', async () => {
+    const host = job('host', { services: `db=${db.port}`, auth: 'none', hold: '5' });
+    await host.main();
+    expect(host.state.hold).toBe('5');
+    await publishRelease('tunnel', actions.artifacts.client());
+    await host.post();
+    expect(host.failures).toEqual([]);
+    expect(host.lines).toContain('The host holds the services open for 5 more minute(s).');
+    expect(host.lines).toContain('The host was released, so it stops holding the services open.');
+  });
+
+  it.each([
+    [{ hold: '61' }, 'Input hold must be a whole number of minutes from 0 to 60, not "61".'],
+    [{ hold: 'long' }, 'Input hold must be a whole number of minutes from 0 to 60, not "long".'],
+    [
+      { hold: '2', timeout: '60' },
+      'Input hold must not be longer than timeout, which is 60 second(s), and 2 minute(s) are longer.',
+    ],
+  ])('fails the step on a hold that is not allowed %j, and starts nothing', async (inputs, reason) => {
+    const host = job('host', { services: `db=${db.port}`, auth: 'none', ...inputs });
+    await host.main();
+    expect(host.failures).toEqual([reason]);
+    expect(host.state).toEqual({});
   });
 
   it('fails the step when allow does not go with TLS, and on a login that is not one', async () => {

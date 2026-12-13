@@ -78,6 +78,21 @@ export function parseWorkers(value: string): number | undefined {
   return value.trim() === '' ? undefined : whole('workers', value);
 }
 
+// Reads how many minutes the host holds its services open after its job's steps, from 0, which is not at all, to 60, and
+// not longer than the timeout that bounds its waiting.
+export function parseHold(value: string, timeoutSeconds: number): number {
+  const text = value.trim() === '' ? '0' : value.trim();
+  if (!/^\d+$/.test(text) || Number(text) > 60) {
+    throw new Error(`Input hold must be a whole number of minutes from 0 to 60, not "${value}".`);
+  }
+  if (Number(text) * 60 > timeoutSeconds) {
+    throw new Error(
+      `Input hold must not be longer than timeout, which is ${timeoutSeconds} second(s), and ${text} minute(s) are longer.`,
+    );
+  }
+  return Number(text);
+}
+
 // Reads a number of seconds, which is the fallback when the input is empty.
 export function parseSeconds(input: string, value: string, fallback: number): number {
   return value.trim() === '' ? fallback : whole(input, value);

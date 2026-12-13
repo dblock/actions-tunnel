@@ -10,6 +10,7 @@ export {
   pollInterval,
   publishChannelEndpoint,
   publishFailure,
+  publishRelease,
 } from './endpoint.js';
 export type { Auth, ChannelEndpoint } from './endpoint.js';
 export { finishHost, serveHost, startHost } from './host.js';

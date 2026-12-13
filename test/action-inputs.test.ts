@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   parseAllow,
+  parseHold,
   parseName,
   parseSeconds,
   parseServiceNames,
@@ -44,6 +45,28 @@ describe('parseAllow', () => {
   it.each(['a b', '-a', 'a--b', 'a_b', '@dblock', 'a'.repeat(40)])('rejects "%s" with a full sentence', (login) => {
     expect(() => parseAllow(`dblock, ${login}`)).toThrow(
       `Input allow must list GitHub logins separated by commas or new lines, such as dblock, octocat; "${login}" is not a login.`,
+    );
+  });
+});
+
+describe('parseHold', () => {
+  it('reads minutes from 0 to 60, and nothing is 0', () => {
+    expect(parseHold('', 3600)).toBe(0);
+    expect(parseHold(' 0 ', 3600)).toBe(0);
+    expect(parseHold('30', 3600)).toBe(30);
+    expect(parseHold('60', 3600)).toBe(60);
+    expect(parseHold('2', 120)).toBe(2);
+  });
+
+  it.each(['-1', '61', '1.5', 'many', '1e1'])('rejects "%s" with a full sentence', (value) => {
+    expect(() => parseHold(value, 3600)).toThrow(
+      `Input hold must be a whole number of minutes from 0 to 60, not "${value}".`,
+    );
+  });
+
+  it('rejects a hold that is longer than the timeout', () => {
+    expect(() => parseHold('3', 120)).toThrow(
+      'Input hold must not be longer than timeout, which is 120 second(s), and 3 minute(s) are longer.',
     );
   });
 });

@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { filesOf, isAlive, readState, spawnDetached, stopDetached, type Files } from '../src/detached.js';
-import { countLeft } from '../src/endpoint.js';
+import { countLeft, publishRelease } from '../src/endpoint.js';
 import { finishHost, serveHost, startHost, waitForService, type ServeHostOptions } from '../src/host.js';
 import { finishJoin, serveJoin, startJoin, type ServeJoinOptions } from '../src/join.js';
 import type { TunnelKind } from '../src/tunnels/index.js';
@@ -203,6 +203,68 @@ describe('a host and its workers', () => {
     ).resolves.toBeUndefined();
     expect(isAlive(started.pid)).toBe(false);
     await Promise.all(served);
+  });
+
+  it('keep serving after the workers are done, for as long as the hold lasts, until a job releases the host', async () => {
+    const host = hosting();
+    const started = await host.start();
+    const worker = joining(host);
+    const joined = await worker.start();
+    await finishJoin({ name: 'share', files: worker.files, pid: joined.pid, artifacts: host.artifacts.client() });
+    const late = joining(host);
+    const lines: string[] = [];
+    let done = false;
+    const finished = finishHost({
+      name: 'share',
+      files: host.files,
+      pid: started.pid,
+      workers: 1,
+      timeoutMs: 5_000,
+      holdMs: 600_000,
+      intervalMs: 10,
+      log: (line) => lines.push(line),
+      artifacts: host.artifacts.client(),
+    }).then((left) => {
+      done = true;
+      return left;
+    });
+    // Someone joins after the job's steps are done, which is what a person who connects to a failed run does.
+    const connected = await late.start();
+    const client = await ServiceClient.open(local(connected.ports.db!), 5_000, BANNER);
+    try {
+      expect(await client.ask('still here')).toBe('echo: still here');
+    } finally {
+      client.close();
+    }
+    expect(done).toBe(false);
+    expect(isAlive(started.pid)).toBe(true);
+    await publishRelease('share', host.artifacts.client());
+    await expect(finished).resolves.toBe(1);
+    expect(isAlive(started.pid)).toBe(false);
+    expect(lines).toContain('1 of 1 worker(s) are done with the channel.');
+    expect(lines).toContain('The host holds the services open for 10 more minute(s).');
+    expect(lines.at(-1)).toBe('The host was released, so it stops holding the services open.');
+    await finishJoin({ name: 'share', files: late.files, pid: connected.pid, artifacts: host.artifacts.client() });
+  });
+
+  it('hold a host that expects no workers until the hold is over', async () => {
+    const host = hosting();
+    const started = await host.start();
+    const lines: string[] = [];
+    await finishHost({
+      name: 'share',
+      files: host.files,
+      pid: started.pid,
+      holdMs: 50,
+      intervalMs: 10,
+      log: (line) => lines.push(line),
+      artifacts: host.artifacts.client(),
+    });
+    expect(lines).toEqual([
+      'The host holds the services open for 1 more minute(s).',
+      'The time to hold the services open is over.',
+    ]);
+    expect(isAlive(started.pid)).toBe(false);
   });
 
   it('give up on workers that never finish, and say how many did', async () => {

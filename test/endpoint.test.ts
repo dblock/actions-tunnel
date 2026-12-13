@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   artifactName,
   HostFailedError,
@@ -9,6 +9,10 @@ import {
   pollInterval,
   publishChannelEndpoint,
   publishFailure,
+  holdOpen,
+  isReleased,
+  publishRelease,
+  releasePrefix,
 } from '../src/endpoint.js';
 import { MemoryArtifacts } from './helpers/artifacts.js';
 
@@ -201,6 +205,69 @@ describe('the channel endpoint', () => {
       'Could not count the workers that are done: The artifact service is unavailable.',
       '0 of 1 worker(s) are done with the channel.',
       '1 of 1 worker(s) are done with the channel.',
+    ]);
+  });
+});
+
+describe('holding the services open', () => {
+  afterEach(() => vi.useRealTimers());
+
+  it('names the release markers apart from the markers of workers that are done', async () => {
+    expect(releasePrefix('cache', '2')).toBe('cache-release-2-');
+    const artifacts = new MemoryArtifacts();
+    await publishLeft('cache', artifacts.client(), 'one');
+    expect(await isReleased('cache', artifacts.client())).toBe(false);
+    await publishRelease('other', artifacts.client(), 'x');
+    expect(await isReleased('cache', artifacts.client())).toBe(false);
+    await publishRelease('cache', artifacts.client(), 'y');
+    expect(await isReleased('cache', artifacts.client())).toBe(true);
+    expect([...artifacts.artifacts.keys()]).toContain('cache-release-1-y');
+  });
+
+  it('holds until the time is up, and says every minute how much is left', async () => {
+    vi.useFakeTimers();
+    const artifacts = new MemoryArtifacts();
+    const lines: string[] = [];
+    const held = holdOpen({
+      name: 'cache',
+      holdMs: 150_000,
+      log: (line) => lines.push(line),
+      artifacts: artifacts.client(),
+    });
+    await vi.advanceTimersByTimeAsync(149_000);
+    expect(lines).toEqual([
+      'The host holds the services open for 3 more minute(s).',
+      'The host holds the services open for 2 more minute(s).',
+      'The host holds the services open for 1 more minute(s).',
+    ]);
+    await vi.advanceTimersByTimeAsync(1_000);
+    await expect(held).resolves.toBe(false);
+    expect(lines.at(-1)).toBe('The time to hold the services open is over.');
+  });
+
+  it('stops at once when a job releases it, and goes on after a check that fails', async () => {
+    vi.useFakeTimers();
+    const artifacts = new MemoryArtifacts();
+    const client = artifacts.client();
+    let calls = 0;
+    const flaky = {
+      ...client,
+      listArtifacts: async () => {
+        if (calls++ === 0) throw new Error('The artifact service is unavailable.');
+        return artifacts.listArtifacts();
+      },
+    } as unknown as typeof client;
+    const lines: string[] = [];
+    const held = holdOpen({ name: 'cache', holdMs: 3_600_000, log: (line) => lines.push(line), artifacts: flaky });
+    await vi.advanceTimersByTimeAsync(12_000);
+    // A job of the run uploads its marker, which the fake clock leaves alone.
+    artifacts.artifacts.set('cache-release-1-me', { id: 9, files: new Map() });
+    await vi.advanceTimersByTimeAsync(10_000);
+    await expect(held).resolves.toBe(true);
+    expect(lines).toEqual([
+      'The host holds the services open for 60 more minute(s).',
+      'Could not look for a release: The artifact service is unavailable.',
+      'The host was released, so it stops holding the services open.',
     ]);
   });
 });

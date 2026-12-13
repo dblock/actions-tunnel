@@ -165,6 +165,73 @@ export async function countLeft(
   return found.filter((artifact) => artifact.name.startsWith(prefix)).length;
 }
 
+// A job of the run that wants the host to stop holding its services open leaves a marker of its own under this prefix.
+// It is not a worker that is done, so it has a prefix apart from the markers of workers.
+export function releasePrefix(name: string, attempt = process.env.GITHUB_RUN_ATTEMPT ?? '1'): string {
+  return `${name}-release-${attempt}-`;
+}
+
+// Tells the host that whoever held its services open is done, so that it can stop.
+export async function publishRelease(
+  name: string,
+  artifacts: ArtifactClient = new DefaultArtifactClient(),
+  id: string = randomUUID(),
+): Promise<void> {
+  await upload(`${releasePrefix(name)}${id}`, { release: true }, artifacts);
+}
+
+// Whether a job has released the host.
+export async function isReleased(
+  name: string,
+  artifacts: ArtifactClient = new DefaultArtifactClient(),
+): Promise<boolean> {
+  const prefix = releasePrefix(name);
+  const { artifacts: found } = await artifacts.listArtifacts();
+  return found.some((artifact) => artifact.name.startsWith(prefix));
+}
+
+export interface HoldOptions {
+  name: string;
+  // How long to hold the services open at most.
+  holdMs: number;
+  log: (line: string) => void;
+  artifacts?: ArtifactClient;
+  // How often to look for a release, and how often to say how long is left.
+  intervalMs?: number;
+  minuteMs?: number;
+}
+
+// Keeps the host's services open for up to holdMs, until a job releases it, and says how much time is left every
+// minute. A check that fails counts as no news. Returns whether a release ended it before the time was up.
+export async function holdOpen(options: HoldOptions): Promise<boolean> {
+  const { name, holdMs, log, artifacts, intervalMs = 5_000, minuteMs = 60_000 } = options;
+  const deadline = Date.now() + holdMs;
+  let nextSaid = Date.now();
+  for (;;) {
+    const now = Date.now();
+    if (now >= nextSaid) {
+      log(
+        `The host holds the services open for ${Math.max(1, Math.ceil((deadline - now) / minuteMs))} more minute(s).`,
+      );
+      nextSaid = now + minuteMs;
+    }
+    try {
+      if (await isReleased(name, artifacts)) {
+        log('The host was released, so it stops holding the services open.');
+        return true;
+      }
+    } catch (error) {
+      log(`Could not look for a release: ${message(error)}`);
+    }
+    const after = Date.now();
+    if (after >= deadline) {
+      log('The time to hold the services open is over.');
+      return false;
+    }
+    await sleep(Math.min(intervalMs, deadline - after, Math.max(nextSaid - after, 0)));
+  }
+}
+
 // Waits until the expected number of workers are done, or the timeout, and returns how many are. A check that fails
 // counts as no news, since the next one may work.
 export async function waitForLeft(

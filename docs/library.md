@@ -65,6 +65,7 @@ The host's `id` and the first argument of `discoverChannelEndpoint` are the name
 - `parseTunnel(value)` reads a tunnel such as `pinggy` or `bore://bore.example.com` into a `TunnelSpec`, and throws a sentence that lists the kinds when it cannot. `TUNNELS` holds the kinds, with their default server and lifetime.
 - `sshAnswer(options)` returns the answer function of a client outside the run, which signs each challenge for a login with `ssh-keygen -Y sign`, from a key file or from `ssh-agent`, and `parseAllow` reads the `allow` input. [Security](security.md#people-outside-the-run) says what is signed.
 - `parseAuth` and `parseEncrypt` read the `auth` and `encrypt` inputs, and `checkScope` and `DEFAULT_SCOPE` handle the scope.
+- `publishRelease(name)` tells a host that holds its services open, as `finishHost` does with its `holdMs` option, that whoever needed them is done, so that it stops holding.
 - `startHost`, `serveHost`, `finishHost`, `startJoin`, `serveJoin`, `finishJoin` and `filesOf` run a channel beyond the step that opens it, as the actions do. [Channel](channel.md) describes them.
 - The types `Auth`, `AuthInput`, `ChannelEndpoint`, `Endpoint`, `Files`, `State`, `HostOptions`, `JoinOptions`, `HostedChannel`, `JoinedChannel`, `KeyCache`, `Tunnel`, `TunnelKind`, `TunnelSpec` and the options of the lifecycle functions are exported too.
 
