@@ -21,6 +21,7 @@ for (const action of ['host', 'join']) {
 }
 mkdirSync('dist', { recursive: true });
 writeFileSync('dist/index.js', 'export const name = "actions-tunnel";\\n');
+writeFileSync('dist/cli.js', 'export async function main() { console.log("Usage: actions-tunnel connect <owner/repo> [options]"); return 0; }\\n');
 `;
 
 const manifest = JSON.stringify(
@@ -30,7 +31,8 @@ const manifest = JSON.stringify(
     license: 'MIT',
     type: 'module',
     main: './dist/index.js',
-    files: ['dist'],
+    bin: { 'actions-tunnel': './bin/actions-tunnel.mjs' },
+    files: ['bin', 'dist'],
     repository: { type: 'git', url: 'git+https://github.com/dblock/actions-tunnel.git' },
     scripts: {
       build: 'node build.mjs',
@@ -65,6 +67,7 @@ async function fixture() {
     '.gitignore',
     'CHANGELOG.md',
     'README.md',
+    'bin/actions-tunnel.mjs',
     'docs/actions.md',
     'docs/channel.md',
     'docs/security.md',
@@ -151,7 +154,13 @@ describe('the release workflow', () => {
         .sort(),
     ).toEqual(['actions-tunnel-0.1.0.tgz', 'actions-tunnel-v0.1.0.zip']);
     const files = (await project.run('tar', ['-tzf', project.publisher.archive('actions-tunnel', '0.1.0')])).trim();
-    expect(files.split('\n').sort()).toEqual(['package/README.md', 'package/dist/index.js', 'package/package.json']);
+    expect(files.split('\n').sort()).toEqual([
+      'package/README.md',
+      'package/bin/actions-tunnel.mjs',
+      'package/dist/cli.js',
+      'package/dist/index.js',
+      'package/package.json',
+    ]);
     expect(await project.git('status', '--porcelain')).toBe('');
   });
 

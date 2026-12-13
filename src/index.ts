@@ -1,5 +1,5 @@
-export { actionsKeyCache, hostChannel, joinChannel } from './channel.js';
-export type { HostedChannel, HostOptions, JoinedChannel, JoinOptions } from './channel.js';
+export { actionsKeyCache, hostChannel, joinChannel, joinOutside } from './channel.js';
+export type { HostedChannel, HostOptions, JoinedChannel, JoinOptions, OutsideOptions } from './channel.js';
 export type { Endpoint } from './client.js';
 export { filesOf } from './detached.js';
 export type { Files, State } from './detached.js';

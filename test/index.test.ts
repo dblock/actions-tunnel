@@ -15,6 +15,7 @@ describe('the entry point', () => {
       'finishJoin',
       'hostChannel',
       'joinChannel',
+      'joinOutside',
       'parseAllow',
       'parseAuth',
       'parseChannelEndpoint',

@@ -55,11 +55,19 @@ export interface GateOptions {
   // Whether a client that shows no certificate, or another, may go on to the handshake of lines, where an answer that
   // needs the client certificate is refused. It lets in the people who prove themselves by other means. It needs clients.
   optionalClients?: boolean;
+  // Called with `open` when a connection is let through to a service, and with `close` when it ends, so that the host can
+  // tell whether anyone is connected.
+  onConnection?: (event: 'open' | 'close') => void;
   // The first word of the greeting, which the passage must have too.
   scope?: string;
 }
 
-export interface PassageOptions extends Omit<GateOptions, 'certificate' | 'clients' | 'optionalClients'> {
+export interface PassageOptions extends Omit<
+  GateOptions,
+  'certificate' | 'clients' | 'optionalClients' | 'onConnection'
+> {
+  // The local port to listen on, which is any free one unless given.
+  port?: number;
   // The only certificate, in PEM, that the passage trusts the gate to present. Without it, the passage speaks the
   // plain protocol.
   trust?: string;
@@ -199,12 +207,14 @@ interface Listening {
   timeoutMs: number;
   // Called with a client that fails the TLS handshake, which no connection then follows.
   refused?: (error: Error) => void;
+  // The local port to listen on, which is any free one unless given.
+  port?: number | undefined;
 }
 
 async function listen(
   handle: (socket: Socket) => void,
   sockets: Set<Socket>,
-  { certificate, clients, optionalClients, timeoutMs, refused }: Listening,
+  { certificate, clients, optionalClients, timeoutMs, refused, port = 0 }: Listening,
 ): Promise<{ port: number; close(): void }> {
   const connection = (socket: Socket) => handle(track(socket, sockets));
   const server: Server = certificate
@@ -224,7 +234,7 @@ async function listen(
         socket.destroy();
       })
     : createServer(connection);
-  server.listen(0, '127.0.0.1');
+  server.listen(port, '127.0.0.1');
   await once(server, 'listening');
   return {
     port: (server.address() as AddressInfo).port,
@@ -247,6 +257,7 @@ export async function openGate(
     certificate,
     clients,
     optionalClients,
+    onConnection,
     scope = DEFAULT_SCOPE,
   } = options;
   if (clients !== undefined && !certificate)
@@ -282,6 +293,8 @@ export async function openGate(
           });
           client.write('ok\n');
           join(client, service, rest);
+          onConnection?.('open');
+          client.once('close', () => onConnection?.('close'));
         })
         .catch((error: unknown) => {
           log(`Refused a connection: ${message(error)}`);
@@ -337,7 +350,7 @@ export async function openPassage(
   answer: Answer,
   options: PassageOptions = {},
 ): Promise<Passage> {
-  const { timeoutMs = 10_000, log = () => undefined, trust, identity, scope = DEFAULT_SCOPE } = options;
+  const { timeoutMs = 10_000, log = () => undefined, trust, identity, scope = DEFAULT_SCOPE, port } = options;
   checkScope(scope);
   checkServiceName(service);
   const sockets = new Set<Socket>();
@@ -361,7 +374,7 @@ export async function openPassage(
         });
     },
     sockets,
-    { timeoutMs },
+    { timeoutMs, port },
   );
   return {
     host: '127.0.0.1',

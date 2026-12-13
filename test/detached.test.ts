@@ -6,12 +6,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   filesOf,
   isAlive,
+  readActivity,
   readState,
   removeFiles,
   spawnDetached,
   stopDetached,
   waitForState,
   waitForStop,
+  writeActivity,
   writeState,
 } from '../src/detached.js';
 
@@ -53,9 +55,21 @@ describe('filesOf', () => {
       state: join('/tmp/x', 'actions-tunnel-host-cache.json'),
       log: join('/tmp/x', 'actions-tunnel-host-cache.log'),
       stop: join('/tmp/x', 'actions-tunnel-host-cache.stop'),
+      activity: join('/tmp/x', 'actions-tunnel-host-cache.activity'),
     });
     expect(filesOf('join', 'cache', '/tmp/x').state).not.toBe(filesOf('host', 'cache', '/tmp/x').state);
     expect(filesOf('host', 'cache').state.startsWith(process.env.RUNNER_TEMP ?? tmpdir())).toBe(true);
+  });
+});
+
+describe('writeActivity and readActivity', () => {
+  it('round trip, and read nothing from a file that is missing or is not JSON', async () => {
+    const files = filesOf('host', 'cache', directory());
+    expect(await readActivity(files.activity)).toBeUndefined();
+    await writeActivity(files.activity, { total: 3, open: 1, lastClosed: 12 });
+    expect(await readActivity(files.activity)).toEqual({ total: 3, open: 1, lastClosed: 12 });
+    writeFileSync(files.activity, 'not JSON');
+    expect(await readActivity(files.activity)).toBeUndefined();
   });
 });
 

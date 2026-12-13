@@ -65,6 +65,7 @@ The step prints the page of the web server that runs in the `host` job, which st
 - [Library](docs/library.md): `hostChannel` and `joinChannel`, with a short example and the exported API.
 - [Limits](docs/limits.md): what the tunnel does not do, how long it lasts, and what works in pull requests from forks.
 - [Troubleshooting](docs/troubleshooting.md): the error messages that you may meet and what to do about each.
+- [Connect](docs/connect.md): `npx actions-tunnel connect`, which reaches the services of a run in progress, or a held failed run, from your own machine with an ssh key.
 - [Tailscale](docs/tailscale.md): how this differs from the Tailscale GitHub Action, and when to use theirs.
 - [Demos](docs/demos.md): four workflows that share a socket, Valkey, MongoDB and two services between jobs on Linux, macOS and Windows.
 - [Channel](docs/channel.md): the interface, the endpoint, the scope, compatibility and lifetime.

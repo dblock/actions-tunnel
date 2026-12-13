@@ -59,6 +59,8 @@ export interface HostOptions {
   allow?: string[];
   // Finds the keys of a login, which is GitHub's list of them unless given another.
   sshKeys?: KeyFetcher;
+  // Called when the gate lets a connection through to a service, and when it ends.
+  onConnection?: (event: 'open' | 'close') => void;
 }
 
 export interface HostedChannel {
@@ -123,7 +125,12 @@ export function hostChannel(options: HostOptions): HostedChannel {
   const passages: Passage[] = [];
   const opened = (async (): Promise<Endpoint> => {
     const made = await certificate;
-    const gateOptions = { log, scope, ...(made ? { certificate: made } : {}) };
+    const gateOptions = {
+      log,
+      scope,
+      ...(made ? { certificate: made } : {}),
+      ...(options.onConnection ? { onConnection: options.onConnection } : {}),
+    };
     const targets = Object.fromEntries(names.map((name) => [name, { host: '127.0.0.1', port: services[name]! }]));
     if (auth === 'oidc') {
       gate = await openGate(
@@ -206,6 +213,8 @@ export interface JoinOptions {
 export interface JoinedChannel {
   // The local address of each joined service, through a passage that answers the gate.
   services: Record<string, Endpoint>;
+  // Passes the gate once, which fails when the channel is gone.
+  check(): Promise<void>;
   close(): void;
 }
 
@@ -219,13 +228,7 @@ const noneAnswer: Answer = () => Promise.resolve('none');
 export async function joinChannel(channel: ChannelEndpoint, options: JoinOptions): Promise<JoinedChannel> {
   const { id, keyCache, log, hide, workspace, scope = DEFAULT_SCOPE } = options;
   checkScope(scope);
-  const wanted = [...new Set(options.services ?? channel.services)];
-  if (wanted.length === 0) throw new Error('A worker must join at least one service.');
-  for (const name of wanted) {
-    if (!channel.services.includes(name)) {
-      throw new Error(`The host publishes no service "${name}"; its services are ${channel.services.join(', ')}.`);
-    }
-  }
+  const wanted = wantedServices(channel, options.services);
   let answer: Answer = noneAnswer;
   let identity: Certificate | undefined;
   if (channel.auth === 'oidc') {
@@ -235,15 +238,46 @@ export async function joinChannel(channel: ChannelEndpoint, options: JoinOptions
     secretLines(identity.key).forEach(hide);
     answer = certificateAnswer;
   }
+  return openPassages(channel, wanted, () => answer, { log, scope, ...(identity ? { identity } : {}) });
+}
+
+// The names of the services to join, which must be ones that the host published.
+function wantedServices(channel: ChannelEndpoint, services: string[] | undefined): string[] {
+  const wanted = [...new Set(services ?? channel.services)];
+  if (wanted.length === 0) throw new Error('A worker must join at least one service.');
+  for (const name of wanted) {
+    if (!channel.services.includes(name)) {
+      throw new Error(`The host publishes no service "${name}"; its services are ${channel.services.join(', ')}.`);
+    }
+  }
+  return wanted;
+}
+
+interface PassageSettings {
+  log: (line: string) => void;
+  scope: string;
+  identity?: Certificate;
+  ports?: Record<string, number>;
+}
+
+// Opens a passage to each of the services, and checks that the gate lets each one through, closing them all when one
+// does not.
+async function openPassages(
+  channel: ChannelEndpoint,
+  wanted: string[],
+  answerFor: (service: string) => Answer,
+  { log, scope, identity, ports = {} }: PassageSettings,
+): Promise<JoinedChannel> {
   const passages: Passage[] = [];
   const close = () => passages.forEach((passage) => passage.close());
   try {
     for (const name of wanted) {
-      const passage = await openPassage(channel, name, answer, {
+      const passage = await openPassage(channel, name, answerFor(name), {
         log,
         scope,
         ...(channel.cert === undefined ? {} : { trust: channel.cert }),
         ...(identity ? { identity } : {}),
+        ...(ports[name] === undefined ? {} : { port: ports[name] }),
       });
       passages.push(passage);
       await passage.check();
@@ -256,6 +290,31 @@ export async function joinChannel(channel: ChannelEndpoint, options: JoinOptions
     services: Object.fromEntries(
       wanted.map((name, index) => [name, { host: passages[index]!.host, port: passages[index]!.port }]),
     ),
+    // Passes the gate once through the first service, which a client that must notice a closed tunnel does now and then.
+    check: () => passages[0]!.check(),
     close,
   };
+}
+
+export interface OutsideOptions {
+  log: (line: string) => void;
+  // The scope of the channel that hosts it. Defaults to actions-tunnel.
+  scope?: string;
+  // The local ports to listen on, by service, where a service is not to have any free one.
+  ports?: Record<string, number>;
+  // Answers the challenges of the gate for a service, such as with an ssh signature.
+  answer: (service: string) => Answer;
+}
+
+// Joins a channel from outside its run, as a person on a laptop does. It has no key of the run and no OIDC token, so
+// the caller says how it proves itself, and the channel must speak TLS for that to be tied to its certificate. It joins
+// every service, each on a local port of its own or the one that ports gives.
+export async function joinOutside(channel: ChannelEndpoint, options: OutsideOptions): Promise<JoinedChannel> {
+  const { log, scope = DEFAULT_SCOPE, ports = {}, answer } = options;
+  checkScope(scope);
+  for (const name of Object.keys(ports)) wantedServices(channel, [name]);
+  if (channel.cert === undefined) {
+    throw new Error('The host publishes no certificate, so there is nothing for a signature to be tied to.');
+  }
+  return openPassages(channel, channel.services, answer, { log, scope, ports });
 }

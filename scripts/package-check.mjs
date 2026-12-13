@@ -1,7 +1,7 @@
 // Installs the npm package archive into an empty consumer and imports it. PACKAGE_ARCHIVE names the exact archive to
 // check, as the release does; without it, the script packs a fresh one. An empty value counts as unset.
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
@@ -31,7 +31,21 @@ try {
     cwd: consumer,
     stdio: 'inherit',
   });
-  console.log(`Imported actions-tunnel from ${archive}.`);
+  // The command that the package installs, which prints its usage.
+  const shim = join(
+    consumer,
+    'node_modules',
+    '.bin',
+    process.platform === 'win32' ? 'actions-tunnel.cmd' : 'actions-tunnel',
+  );
+  if (!existsSync(shim)) throw new Error('The package did not install the actions-tunnel command.');
+  const usage = execFileSync(
+    process.execPath,
+    [join(consumer, 'node_modules', 'actions-tunnel', 'bin', 'actions-tunnel.mjs'), '--help'],
+    { cwd: consumer },
+  ).toString();
+  if (!usage.startsWith('Usage: actions-tunnel connect <owner/repo>')) throw new Error(`Unexpected usage: ${usage}`);
+  console.log(`Imported actions-tunnel and ran its command from ${archive}.`);
 } finally {
   rmSync(workspace, { recursive: true, force: true });
 }

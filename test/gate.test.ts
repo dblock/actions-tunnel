@@ -100,6 +100,45 @@ async function impostor(lines: string): Promise<Server> {
   return server;
 }
 
+describe('a gate that is told of its connections, and a passage on a port that it is given', () => {
+  it('says when a connection is let through and when it ends, and nothing for one that is refused', async () => {
+    const events: string[] = [];
+    const opened = track(
+      await openGate(
+        { main: endpoint },
+        async (answer) => {
+          if (answer !== 'right') throw new Error('Wrong answer.');
+        },
+        { timeoutMs: 2_000, onConnection: (event) => events.push(event) },
+      ),
+    );
+    const refused = await passage(local(opened.port), () => 'wrong');
+    await expect(refused.check()).rejects.toThrow('Wrong answer.');
+    expect(events).toEqual([]);
+    const through = await passage(local(opened.port), () => 'right');
+    const client = await ServiceClient.open(through, 5_000);
+    expect(events).toEqual(['open']);
+    client.close();
+    await vi.waitFor(() => expect(events).toEqual(['open', 'close']));
+  });
+
+  it('listens on the port that it is given, and fails when that port is in use', async () => {
+    const opened = await gate();
+    const free = await startService();
+    const { port } = free;
+    await free.close();
+    const listening = track(
+      await openPassage(local(opened.port), 'main', async (challenge) => `answer-${challenge}`, {
+        port,
+        timeoutMs: 2_000,
+      }),
+    );
+    expect(listening.port).toBe(port);
+    await listening.check();
+    await expect(openPassage(local(opened.port), 'main', async () => '', { port })).rejects.toThrow(/EADDRINUSE/);
+  });
+});
+
 describe('openGate and openPassage', () => {
   it('carry the protocol of the service once the answer checks out', async () => {
     const opened = await gate();

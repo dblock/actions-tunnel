@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { ArtifactNotFoundError, DefaultArtifactClient, type ArtifactClient } from '@actions/artifact';
 import { artifactOf, downloadFile, upload } from './artifacts.js';
 import { message, sleep, type Endpoint } from './client.js';
+import type { Activity } from './detached.js';
 import { isServiceName } from './scope.js';
 import { isLogin } from './ssh.js';
 
@@ -199,13 +200,20 @@ export interface HoldOptions {
   // How often to look for a release, and how often to say how long is left.
   intervalMs?: number;
   minuteMs?: number;
+  // Who is connected through the host's gate. When it is given, the hold ends once a person has connected and left, and
+  // nobody has connected for idleMs since, since a person who is done cannot tell the host.
+  activity?: () => Promise<Activity | undefined>;
+  idleMs?: number;
 }
 
-// Keeps the host's services open for up to holdMs, until a job releases it, and says how much time is left every
-// minute. A check that fails counts as no news. Returns whether a release ended it before the time was up.
+// Keeps the host's services open for up to holdMs, until a job releases it or, with activity, until the people who
+// connected during the hold have left and none has come back for idleMs, and says how much time is left every minute.
+// A check that fails counts as no news. Returns whether something ended it before the time was up.
 export async function holdOpen(options: HoldOptions): Promise<boolean> {
-  const { name, holdMs, log, artifacts, intervalMs = 5_000, minuteMs = 60_000 } = options;
+  const { name, holdMs, log, artifacts, intervalMs = 5_000, minuteMs = 60_000, activity, idleMs = 120_000 } = options;
   const deadline = Date.now() + holdMs;
+  // The connections that came before the hold are not the people that it waits for.
+  const before = (await activity?.().catch(() => undefined))?.total ?? 0;
   let nextSaid = Date.now();
   for (;;) {
     const now = Date.now();
@@ -222,6 +230,19 @@ export async function holdOpen(options: HoldOptions): Promise<boolean> {
       }
     } catch (error) {
       log(`Could not look for a release: ${message(error)}`);
+    }
+    const seen = await activity?.().catch(() => undefined);
+    if (
+      seen !== undefined &&
+      seen.total > before &&
+      seen.open === 0 &&
+      seen.lastClosed !== undefined &&
+      Date.now() - seen.lastClosed >= idleMs
+    ) {
+      log(
+        `Nobody has been connected for ${Math.round(idleMs / 1000)} second(s) since the last person left, so the host stops holding the services open.`,
+      );
+      return true;
     }
     const after = Date.now();
     if (after >= deadline) {

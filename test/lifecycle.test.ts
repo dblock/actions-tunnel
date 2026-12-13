@@ -2,9 +2,9 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
-import { filesOf, isAlive, readState, spawnDetached, stopDetached, type Files } from '../src/detached.js';
-import { countLeft, publishRelease } from '../src/endpoint.js';
-import { finishHost, serveHost, startHost, waitForService, type ServeHostOptions } from '../src/host.js';
+import { filesOf, isAlive, readActivity, readState, spawnDetached, stopDetached, type Files } from '../src/detached.js';
+import { countLeft, parseChannelEndpoint, publishRelease } from '../src/endpoint.js';
+import { finishHost, serveHost, startHost, trackActivity, waitForService, type ServeHostOptions } from '../src/host.js';
 import { finishJoin, serveJoin, startJoin, type ServeJoinOptions } from '../src/join.js';
 import type { TunnelKind } from '../src/tunnels/index.js';
 import { MemoryArtifacts } from './helpers/artifacts.js';
@@ -127,6 +127,23 @@ function joining(host: ReturnType<typeof hosting>, overrides: Partial<ServeJoinO
 }
 
 const local = (port: number) => ({ host: '127.0.0.1', port });
+
+describe('trackActivity', () => {
+  it('counts the connections, how many are open and when the last one ended, and gives what changed once', () => {
+    let now = 1_000;
+    const tracker = trackActivity(() => now);
+    expect(tracker.take()).toBeUndefined();
+    tracker.onConnection('open');
+    tracker.onConnection('open');
+    expect(tracker.take()).toEqual({ total: 2, open: 2 });
+    expect(tracker.take()).toBeUndefined();
+    now = 5_000;
+    tracker.onConnection('close');
+    expect(tracker.take()).toEqual({ total: 2, open: 1, lastClosed: 5_000 });
+    tracker.onConnection('close');
+    expect(tracker.take()).toEqual({ total: 2, open: 0, lastClosed: 5_000 });
+  });
+});
 
 describe('waitForService', () => {
   it('returns once something listens, and fails with the service and the port when nothing does', async () => {
@@ -265,6 +282,60 @@ describe('a host and its workers', () => {
       'The time to hold the services open is over.',
     ]);
     expect(isAlive(started.pid)).toBe(false);
+  });
+
+  it('end the hold when a person has connected and left and nobody has come back, and not before', async () => {
+    const host = hosting({ activityMs: 10 });
+    const started = await host.start();
+    const worker = joining(host);
+    const joined = await worker.start();
+    // Someone is connected from before the hold, which is not who the hold waits for.
+    const early = await ServiceClient.open(local(joined.ports.db!), 5_000, BANNER);
+    early.close();
+    // The host writes who is connected every 10 milliseconds, so this is after it wrote the connection that just ended.
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    expect((await readActivity(host.files.activity))?.open).toBe(0);
+    const lines: string[] = [];
+    let done = false;
+    const finished = finishHost({
+      name: 'share',
+      files: host.files,
+      pid: started.pid,
+      holdMs: 600_000,
+      idleMs: 300,
+      intervalMs: 10,
+      log: (line) => lines.push(line),
+      artifacts: host.artifacts.client(),
+    }).then(() => (done = true));
+    // Nobody connects for longer than the idle time, and the hold goes on, since no person has come yet.
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    expect(done).toBe(false);
+    // A person connects, stays for longer than the idle time, and leaves.
+    const person = await ServiceClient.open(local(joined.ports.db!), 5_000, BANNER);
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    expect(done).toBe(false);
+    person.close();
+    await finished;
+    expect(lines.at(-1)).toBe(
+      'Nobody has been connected for 0 second(s) since the last person left, so the host stops holding the services open.',
+    );
+    expect(isAlive(started.pid)).toBe(false);
+  });
+
+  it('says when a tunnel that lasts only so long closes, in the endpoint that it publishes', async () => {
+    const expiring = { ...loopback, expiresMinutes: 60 };
+    const host = hosting({ tunnel: { kind: expiring, server: 'localhost' } });
+    const before = Date.now();
+    await host.start();
+    const published = parseChannelEndpoint([...host.artifacts.artifacts.get('share-endpoint-1')!.files.values()][0]!);
+    const expires = new Date(published.extra.expires!).getTime();
+    expect(expires).toBeGreaterThanOrEqual(before + 60 * 60_000);
+    expect(expires).toBeLessThan(Date.now() + 60 * 60_000);
+    const plain = hosting();
+    await plain.start();
+    expect(
+      parseChannelEndpoint([...plain.artifacts.artifacts.get('share-endpoint-1')!.files.values()][0]!).extra,
+    ).toEqual({});
   });
 
   it('give up on workers that never finish, and say how many did', async () => {

@@ -9,6 +9,7 @@ import {
   actionsKeyCache,
   hostChannel,
   joinChannel,
+  joinOutside,
   type HostedChannel,
   type HostOptions,
   type JoinedChannel,
@@ -540,6 +541,39 @@ describe('hostChannel with allowed logins', () => {
 });
 
 const certificateAnswerOf = async () => 'certificate';
+
+describe('joinOutside', () => {
+  it('joins every service with the answer that it is given, on the ports that it is given, and checks the gate', async () => {
+    const hosted = host({ auth: 'none' });
+    await hosted.channel.publish();
+    const published = await discover('main', hosted.artifacts);
+    // With no certificate there is nothing for a signature to be tied to.
+    await expect(joinOutside(published, { log: () => undefined, answer: () => async () => 'none' })).rejects.toThrow(
+      'The host publishes no certificate, so there is nothing for a signature to be tied to.',
+    );
+    const keyed = host();
+    await keyed.channel.publish();
+    const secured = await discover('main', keyed.artifacts);
+    await expect(
+      joinOutside(secured, { log: () => undefined, answer: () => async () => 'none', ports: { queue: 1 } }),
+    ).rejects.toThrow('The host publishes no service "queue"; its services are db, cache.');
+    await expect(
+      joinOutside(secured, { log: () => undefined, answer: () => async () => 'none', scope: 'A B' }),
+    ).rejects.toThrow('not "A B"');
+    const asked: string[] = [];
+    await expect(
+      joinOutside(secured, {
+        log: () => undefined,
+        answer: (service) => {
+          asked.push(service);
+          return async () => 'none';
+        },
+      }),
+    ).rejects.toThrow('The host closed the connection before it greeted this worker');
+    // The answer is made for the first service, which fails the whole join, and nothing is left listening.
+    expect(asked).toEqual(['db']);
+  });
+});
 
 describe('actionsKeyCache', () => {
   it('saves and restores through the Actions cache, for every system', async () => {

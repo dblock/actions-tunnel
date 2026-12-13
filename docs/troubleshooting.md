@@ -108,6 +108,60 @@ This is a warning, and it does not fail the job. The host waited for its `timeou
 
 A warning, when the host waits for workers for longer than the tunnel lasts. See [Limits](limits.md#how-long-a-tunnel-lasts).
 
+## Connect
+
+Messages of `npx actions-tunnel connect`, which prints a sentence and exits with 1. A mistake in the command line exits with 2.
+
+### There Is No GitHub Token
+
+> There is no GitHub token; set GH_TOKEN or GITHUB_TOKEN, or run gh auth login.
+
+The command needs a token to find the run and download the endpoint. Set `GH_TOKEN`, or log in with `gh auth login`. A token that GitHub does not accept says so with `GitHub did not accept the token`, and one that lacks read access to the repository's Actions with `GitHub refused the token`.
+
+### No Run or No Endpoint
+
+> No run of owner/repo is in progress.
+
+> No endpoint was published by a host named tunnel in run 3 of owner/repo; check that its host action runs, and its name input.
+
+The repository has no run in progress, or none on the branch of `--branch`, or the runs that it has hold no host with that name. Start the workflow, give `--run` and `--name`, and check that the `host` step ran.
+
+### The Host Does Not Allow This Login
+
+> The host of run 42 allows no logins; set the allow input of its host action.
+
+> The host of run 42 does not allow octocat; it allows dblock.
+
+Add the login to the `allow` input of the host, or pass the one that it allows with `--login`.
+
+### The Host Did Not Accept the Key
+
+> The host did not accept the ssh key of dblock; the keys that GitHub lists for dblock must include an ssh-ed25519 key that signs.
+
+The key that signed is not an `ssh-ed25519` key that GitHub lists for the login, or GitHub did not answer the host in time. Add the key to the account, which lists its keys at `https://github.com/<login>.keys`, or name another with `--key` or `--match`. The host's log says which in a line that starts with `Refused an ssh answer:`.
+
+### The Key Cannot Sign
+
+> ssh-agent holds no ssh-ed25519 key; add one with ssh-add, or name a key file.
+
+> Could not run ssh-keygen, which is part of OpenSSH; install it.
+
+> The key type ssh-rsa is not supported; use an ssh-ed25519 key.
+
+Add the key to the agent with `ssh-add`, give a key file with `--key`, or install OpenSSH. Only `ssh-ed25519` keys work in this version.
+
+### The Tunnel Closed
+
+> The tunnel closed, so the connection ended.
+
+The host stopped, or its tunnel closed, which a free Pinggy tunnel does after 60 minutes. Run `npx actions-tunnel connect` again while the run is held.
+
+### A Local Port Is in Use
+
+> The local port 5432 is in use; choose another with --service name=port.
+
+Something on your machine listens on the port that `--service` names. Choose another, or leave the port out for any free one.
+
 ## Worker
 
 ### The Host Never Published

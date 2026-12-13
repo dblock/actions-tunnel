@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process';
-import { chmodSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { certificateFingerprint, makeCertificate } from '../src/certificate.js';
@@ -57,18 +58,21 @@ describe.skipIf(!hasOpenSsh)(`sshAnswer with ssh-keygen (${SKIPPED})`, () => {
   });
 
   it('leaves nothing of the message in the temporary directory', async () => {
-    const own = mkdtempSync(join(dir, 'tmp-'));
-    const saved = { TMPDIR: process.env.TMPDIR, TMP: process.env.TMP, TEMP: process.env.TEMP };
-    process.env.TMPDIR = process.env.TMP = process.env.TEMP = own;
+    // The directory that it makes comes from the environment, which here is an empty one that nothing else uses.
+    const own = temporaryDirectory();
+    const earlier = process.env.TMPDIR;
+    process.env.TMPDIR = own;
     try {
+      expect(tmpdir()).toBe(own);
       await sshAnswer({ login: 'alice', service: 'db', cert, file: alice.file })('abc');
+      await expect(
+        sshAnswer({ login: 'alice', service: 'db', cert, file: join(dir, 'missing') })('abc'),
+      ).rejects.toThrow();
+      expect(readdirSync(own)).toEqual([]);
     } finally {
-      for (const [key, value] of Object.entries(saved)) {
-        if (value === undefined) delete process.env[key];
-        else process.env[key] = value;
-      }
+      if (earlier === undefined) delete process.env.TMPDIR;
+      else process.env.TMPDIR = earlier;
     }
-    expect(readdirSync(own)).toEqual([]);
   });
 
   it('says why when the key file is missing, or ssh-keygen is not there', async () => {

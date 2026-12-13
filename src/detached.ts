@@ -25,12 +25,22 @@ export interface Files {
   state: string;
   log: string;
   stop: string;
+  // Who is connected through the host's gate, which the process that serves the channel keeps for the post step.
+  activity: string;
+}
+
+// The connections that a gate has let through to a service: how many there have been, how many are open, and when the
+// last one ended.
+export interface Activity {
+  total: number;
+  open: number;
+  lastClosed?: number;
 }
 
 // The files of one side of a channel, which a name tells apart from other channels in the same job.
 export function filesOf(side: 'host' | 'join', name: string, directory = process.env.RUNNER_TEMP ?? tmpdir()): Files {
   const base = join(directory, `actions-tunnel-${side}-${name}`);
-  return { state: `${base}.json`, log: `${base}.log`, stop: `${base}.stop` };
+  return { state: `${base}.json`, log: `${base}.log`, stop: `${base}.stop`, activity: `${base}.activity` };
 }
 
 // Writes the state in one step, so that a reader never sees half of it.
@@ -43,6 +53,21 @@ export async function writeState(file: string, state: State): Promise<void> {
 export async function readState(file: string): Promise<State | undefined> {
   try {
     return JSON.parse(await readFile(file, 'utf8')) as State;
+  } catch {
+    return undefined;
+  }
+}
+
+// Writes the activity in one step, as the state is, and reads it, or nothing when there is none yet.
+export async function writeActivity(file: string, activity: Activity): Promise<void> {
+  const partial = `${file}.partial`;
+  await writeFile(partial, JSON.stringify(activity));
+  await rename(partial, file);
+}
+
+export async function readActivity(file: string): Promise<Activity | undefined> {
+  try {
+    return JSON.parse(await readFile(file, 'utf8')) as Activity;
   } catch {
     return undefined;
   }

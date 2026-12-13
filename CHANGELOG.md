@@ -17,4 +17,5 @@
 - [#15](https://github.com/dblock/actions-tunnel/pull/15): Reviewed the documentation for end users - [@dblock](https://github.com/dblock).
 - [#16](https://github.com/dblock/actions-tunnel/pull/16): Added the allow input, which lets GitHub logins connect from outside the run with an ssh key - [@dblock](https://github.com/dblock).
 - [#17](https://github.com/dblock/actions-tunnel/pull/17): Added the hold input, which keeps the host's services open after the job's steps - [@dblock](https://github.com/dblock).
+- [#18](https://github.com/dblock/actions-tunnel/pull/18): Added `npx actions-tunnel connect`, which makes a machine outside the run one more worker, and ends a hold when nobody has been connected for 2 minutes - [@dblock](https://github.com/dblock).
 - Your contribution here.

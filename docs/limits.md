@@ -30,7 +30,7 @@ A service works when its clients keep talking to the address that they connected
 - **A free Pinggy tunnel closes 60 minutes after it opens,** whatever the hold says, and the hold starts after the job's steps. Use `tunnel: bore` for a longer one.
 - **Held jobs expose what the job can reach.** Whoever gets in through the gate can use every service that the host shares, and the secrets in the runner's environment are not behind the gate, so hold only runs that you can afford to open to the people that you allow.
 - **Do not use it in jobs that run pull requests from forks.** Their code can ask for a hold, and runs of the base repository that a fork's author triggers should never stay open. Set `hold` only in workflows of branches and pull requests of the repository itself.
-- **A hold ends** after its minutes, or when a job of the run releases the host. A release is an artifact named `<name>-release-<run attempt>-<id>`, which `publishRelease` in the [library](library.md#exported-functions-and-types) uploads.
+- **A hold ends** after its minutes, when a job of the run releases the host, or when a person who connected with [`actions-tunnel connect`](connect.md) has left and nobody has been connected for 2 minutes. A release is an artifact named `<name>-release-<run attempt>-<id>`, which `publishRelease` in the [library](library.md#exported-functions-and-types) uploads. A person's token cannot upload one, since the upload needs a token that belongs to the run.
 
 ## Pull Requests From Forks
 

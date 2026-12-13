@@ -11,6 +11,7 @@ actions-tunnel lets the jobs of one GitHub Actions workflow run share a few TCP 
   - `certificate.ts`, `key.ts` and `oidc.ts` are how jobs prove themselves, and `ssh.ts` and `ssh-answer.ts` how a person outside the run does, with an ssh key from GitHub.
   - `endpoint.ts` and `artifacts.ts` hold the published endpoint, and `tunnels` the tunnel kinds.
   - `detached.ts`, `host.ts` and `join.ts` hold the lifecycle of a channel that outlives its step.
+  - `cli.ts`, `connect.ts`, `github.ts` and `zip.ts` are the `actions-tunnel connect` command, and `bin/actions-tunnel.mjs` is its thin entry, which `package.json` names in `bin` and `files`.
   - `action-inputs.ts` parses the inputs of the actions, and `src/actions` holds what each action's steps do.
   - `src/entries` holds the small scripts that esbuild bundles into `host/dist` and `join/dist`, which are not committed.
 - `host` and `join` hold `action.yml` of the two actions, and `build.mjs` makes the bundles.
@@ -35,7 +36,7 @@ README is for a first use: what the project does, installation, the smallest wor
 - `docs/library.md` has the library example and the exported API, so update it when `src/index.ts` changes.
 - `docs/limits.md` has what the project is not and its limits, and `docs/tailscale.md` compares it with the Tailscale action.
 - `docs/troubleshooting.md` quotes the real error messages. Change it in the pull request that changes a message.
-- `docs/channel.md` and `docs/security.md` describe the interface, the compatibility rules and the gate, and `docs/demos.md` the demos.
+- `docs/channel.md` and `docs/security.md` describe the interface, the compatibility rules and the gate, `docs/connect.md` the command that connects from outside the run, and `docs/demos.md` the demos.
 - `DESIGN.md` keeps the current design and its rationale, and links to these pages for what users see.
 - Every `yaml` block in `README.md` and `docs` must parse, and its `uses:` and `with:` must name real actions and inputs of this repository, which `test/docs-examples.test.ts` checks. The pins of `host@v0` and `join@v0` stay as they are, since the release moves the tag.
 
@@ -47,6 +48,7 @@ README is for a first use: what the project does, installation, the smallest wor
 - The actions never print the key, a token or the certificate's private key, and hide each line of one with `core.setSecret`. The detached process writes its output to a file that the steps print, with secrets hidden.
 - The post step of `host` is where the host waits for its workers and then holds its services open for the `hold` minutes, which are at most 60 and not above `timeout`, and the post step of `join` leaves the marker that the host counts, even when the worker failed. Keep `action.yml` and `docs/actions.md` in step, which a test checks.
 - An ssh answer is checked before the gate looks for the service, and every refusal of one says the same to the client. It is signed in the namespace `actions-tunnel`, over the challenge, the service and the fingerprint of the gate's certificate, so a signature is good for one connection only. The gate verifies it in Node.js and never needs `ssh-keygen`.
+- The GitHub token of `connect` goes to GitHub's API alone, never to the redirect that serves the artifact and never to the gate or the tunnel, which see only signatures. The command signs only for the services that the host published.
 - The library holds no code that belongs to a user of it, such as a queue.
 - Dependencies are the latest stable releases, pinned exactly in `package.json`, and the types follow the oldest supported Node.js. A lower version needs a documented compatibility reason.
 
@@ -56,7 +58,7 @@ README is for a first use: what the project does, installation, the smallest wor
 - `npm test` runs the tests with coverage, which it prints. Keep it close to 100% for `src`.
 - `npm run lint` checks types, code style, formatting and the Markdown, including the workflow examples in it.
 - `npm run build` compiles the package to `dist` and bundles the actions, and `npm run build:actions` bundles the actions alone.
-- `npm run package:check` installs the packed archive into an empty consumer and imports it. Run it when the package or its public entry points change.
+- `npm run package:check` installs the packed archive into an empty consumer, imports it, and runs the installed command with `--help`. Run it when the package or its public entry points change.
 - Run `npm run lint`, `npm test` and `npm run build` before every commit.
 - `npm run bench` and `npm run bench:quick` run the benchmarks in `bench`. Keep them working when `src` changes, and run `npm run bench:quick` after a change to the gate, the passage, the certificate or the endpoint.
 - A change that claims to make something faster reports the measured medians from `npm run bench` before and after, with the Node.js version and the CPU.

@@ -95,7 +95,7 @@ Join in each job that uses the services. The services appear on `127.0.0.1`, eac
 
 ## Holding a Run
 
-A failed run is gone when its job ends, and so are its services. With `hold`, the post step of `host` keeps them open for up to that many minutes after the workers have left, or at once when the host has no `workers`, so that a person can connect and look. It says every minute how much time is left, and it ends sooner when a job of the run releases the host. [Limits](limits.md#holding-a-run) says what to take care of.
+A failed run is gone when its job ends, and so are its services. With `hold`, the post step of `host` keeps them open for up to that many minutes after the workers have left, or at once when the host has no `workers`, so that a person can connect and look. It says every minute how much time is left. It ends sooner when a job of the run releases the host, and when someone who connected with [`actions-tunnel connect`](connect.md) has left and nobody has been connected for 2 minutes. [Limits](limits.md#holding-a-run) says what to take care of, and [Connect](connect.md) how to connect to a held run.
 
 The post step reads `hold` when the host step starts, and a post step cannot see the outcome of the job. So `if: failure()` cannot decide it. Choose it when the run starts instead: for a manual run, take it from an input of the workflow, or hold only when someone re-runs the job with debug logging, which sets `runner.debug`:
 

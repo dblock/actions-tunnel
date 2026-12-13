@@ -11,7 +11,7 @@ Install Node.js 24 or later, then run these from the checkout.
 - `npm run lint` checks types, code style, formatting, and the Markdown documentation, including title-case headings, one line per paragraph, links, spelling and unreachable pages.
 - `npm run build` compiles the package to `dist` and bundles the actions. `npm run build:actions` only bundles the actions, which is all that the real-action jobs and actionlint need.
 - `npm ci` and `npm install` also compile the package to `dist`, through the `prepare` script, so that another project can depend on a Git commit, such as `github:dblock/actions-tunnel#<sha>`.
-- `npm run package:check` installs the packed archive into an empty consumer and imports it, as the Package workflow and the release do. It uses the archive in `PACKAGE_ARCHIVE`, and packs one when it is unset.
+- `npm run package:check` installs the packed archive into an empty consumer, imports it and runs the installed command with `--help`, as the Package workflow and the release do. It uses the archive in `PACKAGE_ARCHIVE`, and packs one when it is unset.
 - `npm run format` fixes what the formatters can.
 - `npm run logo` draws [`assets/logo.svg`](assets/logo.svg) from [`scripts/logo.ts`](scripts/logo.ts). Run it after changing the script, since a test fails when the two differ.
 
@@ -25,7 +25,7 @@ Spelling uses reviewed vocabulary in `.spellcheck.txt`:
 - Add a word only after checking that the text is not a typo.
 - Keep the file sorted, and do not exclude files to silence the check.
 
-The Markdown in `README.md` and `docs` is checked beyond style: `test/docs-examples.test.ts` parses every `yaml` block and checks that the actions and inputs it uses exist in this repository. [Actions](docs/actions.md) must list every input and output of `host/action.yml` and `join/action.yml`.
+The Markdown in `README.md` and `docs` is checked beyond style: `test/docs-examples.test.ts` parses every `yaml` block and checks that the actions and inputs it uses exist in this repository. [Actions](docs/actions.md) must list every input and output of `host/action.yml` and `join/action.yml`, and [Connect](docs/connect.md) describes the command that the package installs.
 
 ## Tests
 
