@@ -60,6 +60,8 @@ The tunnel closes in about 54 minute(s), at 2026-12-13T13:00:00.000Z.
 Press Ctrl-C to disconnect.
 ```
 
+When a key signs, the command prints one line to standard error that says which key signs, such as `Signing as dblock with the ssh-ed25519 key SHA256:... (dblock@laptop) from ssh-agent.`, or `... from the key file.` when `--key` names a file. It prints the line once for each key per run, with the public fingerprint and comment only, never the path of a file. [Troubleshooting](troubleshooting.md#which-key-signs) says how to read it.
+
 Connect to `127.0.0.1:41234` with the client of your service, such as `psql`. It runs until you press Ctrl-C or the tunnel closes.
 
 The key comes from the agent in `SSH_AUTH_SOCK`. When that agent has no supported key, or there is no agent, the command uses the agent that your ssh configuration names with `IdentityAgent`, as `ssh -G github.com` reports it, such as the agent of 1Password. A key in `SSH_AUTH_SOCK` always wins, and the first error is the one that you see when neither agent has a key.

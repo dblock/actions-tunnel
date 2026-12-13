@@ -23,6 +23,15 @@ export type { FinishJoinOptions, ServeJoinOptions, StartJoinOptions } from './jo
 export type { KeyCache } from './key.js';
 export { checkScope, DEFAULT_SCOPE } from './scope.js';
 export { sshAnswer } from './ssh-answer.js';
+export type {
+  AuthEvent,
+  AuthReason,
+  ConnectionEvent,
+  EventHandler,
+  KeyEvent,
+  TunnelEvent,
+  TunnelStateEvent,
+} from './events.js';
 export type { SshAnswerOptions } from './ssh-answer.js';
 export type { KeyFetcher } from './ssh.js';
 export { parseTunnel, TUNNELS } from './tunnels/index.js';

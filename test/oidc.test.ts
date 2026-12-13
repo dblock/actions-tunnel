@@ -91,6 +91,14 @@ describe('verifier', () => {
     );
   });
 
+  it('refuses with a code: token-invalid for a token that is not good, wrong-run for one of another run', async () => {
+    const verify = verifier(own, keys);
+    await expect(verify('hello', 'a', context)).rejects.toMatchObject({ reason: 'token-invalid' });
+    await expect(verify(await token(audience('a'), { run_id: '201' }), 'a', context)).rejects.toMatchObject({
+      reason: 'wrong-run',
+    });
+  });
+
   it('rejects a token that GitHub did not sign, from another issuer, expired, or not a token at all', async () => {
     const verify = verifier(own, keys);
     for (const answer of [

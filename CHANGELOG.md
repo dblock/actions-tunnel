@@ -1,7 +1,8 @@
 # Changelog
 
-## 0.2.1 (Next)
+## 0.3.0 (Next)
 
+- [#34](https://github.com/dblock/actions-tunnel/pull/34): Reported the key, authentication, connection and tunnel events with one `onEvent` option, which replaces `onConnection`, and the key that signs with a line of `connect` - [@dblock](https://github.com/dblock).
 - Your contribution here.
 
 ## 0.2.0 (2026/12/13)

@@ -1,6 +1,7 @@
 import { connect } from 'node:net';
 import type { ArtifactClient } from '@actions/artifact';
 import { message, sleep } from './client.js';
+import type { TunnelEvent } from './events.js';
 import { hostChannel, type HostOptions } from './channel.js';
 import {
   readActivity,
@@ -38,8 +39,9 @@ export function trackActivity(now: () => number = Date.now) {
   const activity: Activity = { total: 0, open: 0 };
   let changed = false;
   return {
-    onConnection(event: 'open' | 'close'): void {
-      if (event === 'open') {
+    onEvent(event: TunnelEvent): void {
+      if (event.type !== 'connection') return;
+      if (event.state === 'open') {
         activity.total += 1;
         activity.open += 1;
       } else {
@@ -88,7 +90,14 @@ export async function serveHost(options: ServeHostOptions): Promise<void> {
   await writeState(files.state, { status: 'starting', pid });
   let channel: ReturnType<typeof hostChannel> | undefined;
   try {
-    channel = hostChannel({ ...rest, id: name, onConnection: activity.onConnection });
+    channel = hostChannel({
+      ...rest,
+      id: name,
+      onEvent: (event) => {
+        activity.onEvent(event);
+        return options.onEvent?.(event);
+      },
+    });
     await Promise.all(
       Object.entries(options.services).map(([service, port]) => waitForService(service, port, serviceTimeoutMs)),
     );

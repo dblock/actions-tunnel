@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { filesOf, isAlive, readActivity, readState, spawnDetached, stopDetached, type Files } from '../src/detached.js';
 import { countLeft, parseChannelEndpoint, publishRelease } from '../src/endpoint.js';
+import type { TunnelEvent } from '../src/events.js';
 import { finishHost, serveHost, startHost, trackActivity, waitForService, type ServeHostOptions } from '../src/host.js';
 import { finishJoin, serveJoin, startJoin, type ServeJoinOptions } from '../src/join.js';
 import type { TunnelKind } from '../src/tunnels/index.js';
@@ -133,14 +134,14 @@ describe('trackActivity', () => {
     let now = 1_000;
     const tracker = trackActivity(() => now);
     expect(tracker.take()).toBeUndefined();
-    tracker.onConnection('open');
-    tracker.onConnection('open');
+    tracker.onEvent({ type: 'connection', state: 'open' });
+    tracker.onEvent({ type: 'connection', state: 'open' });
     expect(tracker.take()).toEqual({ total: 2, open: 2 });
     expect(tracker.take()).toBeUndefined();
     now = 5_000;
-    tracker.onConnection('close');
+    tracker.onEvent({ type: 'connection', state: 'close' });
     expect(tracker.take()).toEqual({ total: 2, open: 1, lastClosed: 5_000 });
-    tracker.onConnection('close');
+    tracker.onEvent({ type: 'connection', state: 'close' });
     expect(tracker.take()).toEqual({ total: 2, open: 0, lastClosed: 5_000 });
   });
 });
@@ -202,6 +203,31 @@ describe('a host and its workers', () => {
     expect(isAlive(started.pid)).toBe(false);
     await Promise.all(served);
     expect(lines.at(-1)).toBe('2 of 2 worker(s) are done with the channel.');
+  });
+
+  it('pass the events of the channel on to the caller, which still lets the host count the connections', async () => {
+    const events: TunnelEvent[] = [];
+    const host = hosting({ activityMs: 20, onEvent: (event) => void events.push(event) });
+    const started = await host.start();
+    const worker = joining(host);
+    const joined = await worker.start();
+    const client = await ServiceClient.open(local(joined.ports.db!), 5_000, BANNER);
+    client.close();
+    await expect
+      .poll(async () => (await readActivity(host.files.activity))?.total, { timeout: 5_000 })
+      .toBeGreaterThanOrEqual(1);
+    expect(events.map((event) => event.type === 'tunnel' && event.state)).toEqual(
+      expect.arrayContaining(['starting', 'ready']),
+    );
+    expect(events).toContainEqual({ type: 'connection', state: 'open', service: 'db' });
+    await finishJoin({ name: 'share', files: worker.files, pid: joined.pid, artifacts: host.artifacts.client() });
+    await finishHost({
+      name: 'share',
+      files: host.files,
+      pid: started.pid,
+      log: () => undefined,
+      artifacts: host.artifacts.client(),
+    });
   });
 
   it('let a worker join only some of the services', async () => {

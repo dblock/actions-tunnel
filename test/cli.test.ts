@@ -1,6 +1,7 @@
-import { rmSync } from 'node:fs';
+import { chmodSync, copyFileSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { main, USAGE, type Io } from '../src/cli.js';
+import { describeKey, main, USAGE, type Io } from '../src/cli.js';
 import { startFakeGithub, type FakeGithub } from './helpers/fake-github.js';
 import { startFakeHost } from './helpers/outside.js';
 import { BANNER, ServiceClient, startService } from './helpers/service.js';
@@ -33,6 +34,16 @@ async function run(argv: string[], github?: FakeGithub, extra: Partial<Io> = {})
   });
   return { out, err, done, interrupt: () => controller.abort() };
 }
+
+describe('describeKey', () => {
+  it('says which key signs, with the login when it is known', () => {
+    const key = { type: 'key', keyType: 'ssh-rsa', fingerprint: 'SHA256:abc', source: 'agent' } as const;
+    expect(describeKey(key)).toBe('Signing with the ssh-rsa key SHA256:abc from ssh-agent.');
+    expect(describeKey({ ...key, login: 'alice', comment: 'laptop' })).toBe(
+      'Signing as alice with the ssh-rsa key SHA256:abc (laptop) from ssh-agent.',
+    );
+  });
+});
 
 describe('the command line', () => {
   it('prints its usage for --help, and for no command with an error code', async () => {
@@ -136,6 +147,21 @@ describe.skipIf(!hasOpenSsh)(`the connect command (${SKIPPED})`, () => {
     return { github, host };
   }
 
+  it('says which key signs without a comment when it has none, and never prints the path of the file', async () => {
+    const { github } = await setup();
+    const bare = join(dir, 'bare');
+    copyFileSync(alice.file, bare);
+    chmodSync(bare, 0o600);
+    const result = await run(['connect', 'o/r', '--key', bare], github);
+    await waitForOutput(() => result.out.includes('Press Ctrl-C to disconnect.'));
+    result.interrupt();
+    expect(await result.done).toBe(0);
+    expect(result.err).toEqual([
+      expect.stringMatching(/^Signing as alice with the ssh-ed25519 key SHA256:\S+ from the key file\.$/),
+    ]);
+    expect([...result.err, ...result.out].join('\n')).not.toContain(dir);
+  });
+
   it('prints where each service is and how long the tunnel lasts, and runs until it is interrupted', async () => {
     const { github } = await setup(new Date(Date.now() + 54 * 60_000 + 20_000).toISOString());
     const result = await run(['connect', 'o/r', '--key', alice.file], github);
@@ -154,7 +180,11 @@ describe.skipIf(!hasOpenSsh)(`the connect command (${SKIPPED})`, () => {
     result.interrupt();
     expect(await result.done).toBe(0);
     expect(result.out.at(-1)).toBe('Disconnected.');
-    expect(result.err).toEqual([]);
+    expect(result.err).toEqual([
+      expect.stringMatching(
+        /^Signing as alice with the ssh-ed25519 key SHA256:\S+ \(alice@example\.com\) from the key file\.$/,
+      ),
+    ]);
   });
 
   it('picks the key of ssh-agent that --key names, such as an RSA key by its comment', async () => {

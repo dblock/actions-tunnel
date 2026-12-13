@@ -9,6 +9,7 @@ import {
   type TLSSocket,
 } from 'node:tls';
 import { certificateFingerprint, type Certificate } from './certificate.js';
+import { emitter, Refusal, type AuthReason, type EventHandler, type Identity } from './events.js';
 import { checkScope, checkServiceName, DEFAULT_SCOPE } from './scope.js';
 import type { Endpoint } from './client.js';
 import { message } from './client.js';
@@ -38,8 +39,9 @@ export interface VerifyContext {
   authorized: boolean;
 }
 
-// Checks an answer to a challenge, throwing an error that says why it is refused.
-export type Verify = (answer: string, challenge: string, context: VerifyContext) => Promise<void>;
+// Checks an answer to a challenge, throwing an error that says why it is refused, which is a Refusal when it has a
+// reason code for the events. It may say who the answer is from.
+export type Verify = (answer: string, challenge: string, context: VerifyContext) => Promise<Identity | void>;
 // Answers a challenge.
 export type Answer = (challenge: string) => Promise<string>;
 
@@ -55,17 +57,14 @@ export interface GateOptions {
   // Whether a client that shows no certificate, or another, may go on to the handshake of lines, where an answer that
   // needs the client certificate is refused. It lets in the people who prove themselves by other means. It needs clients.
   optionalClients?: boolean;
-  // Called with `open` when a connection is let through to a service, and with `close` when it ends, so that the host can
-  // tell whether anyone is connected.
-  onConnection?: (event: 'open' | 'close') => void;
+  // Called with an auth event for each answer that the gate decides, and with connection events when a connection is let
+  // through to a service and when it ends.
+  onEvent?: EventHandler;
   // The first word of the greeting, which the passage must have too.
   scope?: string;
 }
 
-export interface PassageOptions extends Omit<
-  GateOptions,
-  'certificate' | 'clients' | 'optionalClients' | 'onConnection'
-> {
+export interface PassageOptions extends Omit<GateOptions, 'certificate' | 'clients' | 'optionalClients' | 'onEvent'> {
   // The local port to listen on, which is any free one unless given.
   port?: number;
   // The only certificate, in PEM, that the passage trusts the gate to present. Without it, the passage speaks the
@@ -257,9 +256,10 @@ export async function openGate(
     certificate,
     clients,
     optionalClients,
-    onConnection,
+    onEvent,
     scope = DEFAULT_SCOPE,
   } = options;
+  const emit = emitter(onEvent);
   if (clients !== undefined && !certificate)
     throw new Error('A gate that checks the certificates of clients must speak TLS.');
   const names = Object.keys(targets).map(checkServiceName);
@@ -267,6 +267,19 @@ export async function openGate(
   const greeting = greetingOf(checkScope(scope));
   const fingerprint = certificate ? certificateFingerprint(certificate.cert) : undefined;
   const sockets = new Set<Socket>();
+  // Reports a refusal of the answer, with what is known of who gave it, and returns the error to throw.
+  const refuse = (error: unknown): never => {
+    const code: AuthReason = error instanceof Refusal ? error.reason : 'refused';
+    const { login, fingerprint } = error instanceof Refusal ? error.who : ({} as Identity);
+    emit({
+      type: 'auth',
+      accepted: false,
+      ...(login === undefined ? {} : { login }),
+      ...(fingerprint === undefined ? {} : { fingerprint }),
+      reason: code,
+    });
+    throw error;
+  };
   const refused = (error: Error) => log(`Refused a connection: ${reason(error)}.`);
   return listen(
     (client) => {
@@ -275,14 +288,29 @@ export async function openGate(
       readLine(client, timeoutMs)
         .then(async ({ line, rest }) => {
           const space = line.indexOf(' ');
-          if (space < 0)
-            throw new Error('The answer must be the name of a service and an answer, with a space between.');
+          if (space < 0) {
+            refuse(
+              new Refusal(
+                'The answer must be the name of a service and an answer, with a space between.',
+                'malformed-answer',
+              ),
+            );
+          }
           const name = line.slice(0, space);
           // The answer comes first, so that a client that fails it learns nothing about the services.
-          await verify(line.slice(space + 1), challenge, {
+          const who = await verify(line.slice(space + 1), challenge, {
             service: name,
             fingerprint,
             authorized: (client as TLSSocket).authorized === true,
+          }).catch((error: unknown) => {
+            return refuse(error);
+          });
+          const login = who?.login;
+          emit({
+            type: 'auth',
+            accepted: true,
+            ...(login === undefined ? {} : { login }),
+            ...(who?.fingerprint === undefined ? {} : { fingerprint: who.fingerprint }),
           });
           const target = Object.hasOwn(targets, name) ? targets[name] : undefined;
           if (target === undefined) {
@@ -293,8 +321,20 @@ export async function openGate(
           });
           client.write('ok\n');
           join(client, service, rest);
-          onConnection?.('open');
-          client.once('close', () => onConnection?.('close'));
+          const opened = Date.now();
+          const as = login === undefined ? {} : { login };
+          emit({ type: 'connection', state: 'open', service: name, ...as });
+          client.once('close', () =>
+            emit({
+              type: 'connection',
+              state: 'close',
+              service: name,
+              ...as,
+              durationMs: Date.now() - opened,
+              bytesIn: service.bytesWritten,
+              bytesOut: service.bytesRead,
+            }),
+          );
         })
         .catch((error: unknown) => {
           log(`Refused a connection: ${message(error)}`);

@@ -184,10 +184,12 @@ describe.skipIf(!hasOpenSsh)(`signatures of OpenSSH (${SKIPPED})`, () => {
 
   it('are verified in pure Node against the keys that GitHub lists, for the login that signed', async () => {
     const { verify } = await setup();
-    await expect(verify(await answer(alice), 'abc', await context())).resolves.toBeUndefined();
-    await expect(verify(await answer(bob, 'bob'), 'abc', await context())).resolves.toBeUndefined();
+    await expect(verify(await answer(alice), 'abc', await context())).resolves.toMatchObject({ login: 'alice' });
+    await expect(verify(await answer(bob, 'bob'), 'abc', await context())).resolves.toMatchObject({ login: 'bob' });
     // Logins are not case sensitive.
-    await expect(verify(await answer(alice, 'Alice'), 'abc', await context())).resolves.toBeUndefined();
+    await expect(verify(await answer(alice, 'Alice'), 'abc', await context())).resolves.toMatchObject({
+      login: 'alice',
+    });
   });
 
   it('are refused with one sentence, whatever is wrong, and the log has the reason', async () => {

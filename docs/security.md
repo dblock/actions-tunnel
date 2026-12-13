@@ -94,6 +94,10 @@ A person has no OIDC token and no key from the run's cache, but they have an ssh
 
 The people on the list can use every service of the run, so list only people who may. Their access lasts as long as the keys on GitHub do: a key that they remove stops working within a minute.
 
+## What Events Hold
+
+The `onEvent` option and the log of the `host` action report the `key`, `auth`, `connection` and `tunnel` events that [Library](library.md#events) lists. They hold public facts only: a login, the fingerprint of an ssh key and its comment, a service name, the time and number of bytes of a connection, a reason code, and the kind of tunnel. They never hold a signature, a challenge, an OIDC token, a certificate, the private key of the run, any key material, the path of a key file, or the public address of the tunnel. The login of an `auth` event comes from the answer, so a refused one may name a login that the client only claims. An event is for the program that hosts the channel and the job log of the host, and the client is told nothing more than before.
+
 ## The Key Elsewhere
 
 With `auth: key`, every run uses the key, and jobs need no `id-token: write` permission.

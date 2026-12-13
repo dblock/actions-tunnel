@@ -4,6 +4,7 @@ import { message, type Endpoint } from './client.js';
 import type { TunnelSpec } from './tunnels/index.js';
 import { makeCertificate, type Certificate } from './certificate.js';
 import { publishChannelEndpoint, type Auth, type ChannelEndpoint } from './endpoint.js';
+import { emitter, type EventHandler } from './events.js';
 import { openGate, openPassage, type Answer, type Gate, type Passage, type Verify } from './gate.js';
 import { certificateAnswer, certificateVerifier, restoreKey, saveKey, secretLines, type KeyCache } from './key.js';
 import type { AuthInput } from './inputs.js';
@@ -59,8 +60,9 @@ export interface HostOptions {
   allow?: string[];
   // Finds the keys of a login, which is GitHub's list of them unless given another.
   sshKeys?: KeyFetcher;
-  // Called when the gate lets a connection through to a service, and when it ends.
-  onConnection?: (event: 'open' | 'close') => void;
+  // Called with the events of the channel: the authentication attempts and connections at its gate, and the states of
+  // its tunnel. An error that it throws is ignored.
+  onEvent?: EventHandler;
 }
 
 export interface HostedChannel {
@@ -83,6 +85,7 @@ export function hostChannel(options: HostOptions): HostedChannel {
   const { id, encrypt, tunnel, services, keyCache, log, warn, hide, env = process.env } = options;
   const { time = (_phase, work) => work, workspace, tunnelTimeoutMs = 60_000, scope = DEFAULT_SCOPE } = options;
   checkScope(scope);
+  const emit = emitter(options.onEvent);
   const names = Object.keys(services).map(checkServiceName);
   if (names.length === 0) throw new Error('A channel needs at least one service.');
   const auth = gated(options.auth, warn, env, options.cacheAvailable);
@@ -129,7 +132,7 @@ export function hostChannel(options: HostOptions): HostedChannel {
       log,
       scope,
       ...(made ? { certificate: made } : {}),
-      ...(options.onConnection ? { onConnection: options.onConnection } : {}),
+      ...(options.onEvent ? { onEvent: options.onEvent } : {}),
     };
     const targets = Object.fromEntries(names.map((name) => [name, { host: '127.0.0.1', port: services[name]! }]));
     if (auth === 'oidc') {
@@ -147,7 +150,11 @@ export function hostChannel(options: HostOptions): HostedChannel {
     } else {
       gate = await openGate(targets, noneVerifier, gateOptions);
     }
-    return (tunneled = await time('tunnel', tunnel.kind.open(gate.port, tunnel.server, tunnelTimeoutMs)));
+    const provider = tunnel.kind.name;
+    emit({ type: 'tunnel', state: 'starting', provider });
+    tunneled = await time('tunnel', tunnel.kind.open(gate.port, tunnel.server, tunnelTimeoutMs));
+    emit({ type: 'tunnel', state: 'ready', provider });
+    return tunneled;
   })();
   // Whoever awaits it sees the failure, and the others are cleaned up by close.
   opened.catch(() => undefined);
@@ -191,7 +198,10 @@ export function hostChannel(options: HostOptions): HostedChannel {
     async close() {
       await Promise.allSettled([opened]);
       passages.forEach((passage) => passage.close());
-      tunneled?.stop();
+      if (tunneled !== undefined) {
+        tunneled.stop();
+        emit({ type: 'tunnel', state: 'closed', provider: tunnel.kind.name });
+      }
       gate?.close();
     },
   };
