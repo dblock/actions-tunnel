@@ -430,7 +430,7 @@ describe('hostChannel with allowed logins', () => {
     const passage = await openPassage(
       published,
       name,
-      sshAnswer({ login, service: name, cert: published.cert!, file: key.file }),
+      sshAnswer({ login, service: name, cert: published.cert!, key: key.file }),
       { trust: published.cert!, timeoutMs: 2_000 },
     );
     closers.push(() => passage.close());

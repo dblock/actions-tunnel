@@ -1,11 +1,11 @@
 import { execFileSync } from 'node:child_process';
-import { chmodSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { certificateFingerprint, makeCertificate } from '../src/certificate.js';
 import { sshAnswer } from '../src/ssh-answer.js';
-import { signedMessage, verifySignature } from '../src/ssh.js';
+import { keyFingerprint, signedMessage, verifySignature } from '../src/ssh.js';
 import { hasOpenSsh, makeKey, SKIPPED, startAgent, temporaryDirectory, type TestKey } from './helpers/ssh.js';
 
 const dir = temporaryDirectory();
@@ -46,14 +46,14 @@ describe.skipIf(!hasOpenSsh)(`sshAnswer with ssh-keygen (${SKIPPED})`, () => {
   };
 
   it('signs a challenge with the private key file that it is given', async () => {
-    const answer = await sshAnswer({ login: 'Alice', service: 'db', cert, file: alice.file })('abc');
+    const answer = await sshAnswer({ login: 'Alice', service: 'db', cert, key: alice.file })('abc');
     const { login, key } = check(answer, 'abc');
     expect(login).toBe('alice');
     expect(key.toString('base64')).toContain(alice.line.split(' ')[1]!);
   });
 
   it('signs for one challenge, one service and one certificate', async () => {
-    const answer = sshAnswer({ login: 'alice', service: 'db', cert, file: alice.file });
+    const answer = sshAnswer({ login: 'alice', service: 'db', cert, key: alice.file });
     const first = await answer('abc');
     expect(await answer('abc')).not.toBe('');
     expect(() => check(first, 'def')).toThrow('The signature does not match the message.');
@@ -74,9 +74,9 @@ describe.skipIf(!hasOpenSsh)(`sshAnswer with ssh-keygen (${SKIPPED})`, () => {
     process.env.TMPDIR = own;
     try {
       expect(tmpdir()).toBe(own);
-      await sshAnswer({ login: 'alice', service: 'db', cert, file: alice.file })('abc');
+      await sshAnswer({ login: 'alice', service: 'db', cert, key: alice.file })('abc');
       await expect(
-        sshAnswer({ login: 'alice', service: 'db', cert, file: join(dir, 'missing') })('abc'),
+        sshAnswer({ login: 'alice', service: 'db', cert, key: join(dir, 'missing') })('abc'),
       ).rejects.toThrow();
       expect(readdirSync(own)).toEqual([]);
     } finally {
@@ -86,11 +86,13 @@ describe.skipIf(!hasOpenSsh)(`sshAnswer with ssh-keygen (${SKIPPED})`, () => {
   });
 
   it('says why when the key file is missing, or ssh-keygen is not there', async () => {
-    await expect(sshAnswer({ login: 'alice', service: 'db', cert, file: join(dir, 'missing') })('abc')).rejects.toThrow(
-      /^ssh-keygen failed: .+\.$/,
-    );
+    // A name that is no file is looked up in the agent, which here is not there.
+    const env = { ...process.env, SSH_AUTH_SOCK: join(dir, 'nothing.sock') };
     await expect(
-      sshAnswer({ login: 'alice', service: 'db', cert, file: alice.file, keygen: join(dir, 'none') })('abc'),
+      sshAnswer({ login: 'alice', service: 'db', cert, key: join(dir, 'missing'), env, ssh: unconfigured })('abc'),
+    ).rejects.toThrow(/^ssh-add failed: .+\.$/);
+    await expect(
+      sshAnswer({ login: 'alice', service: 'db', cert, key: alice.file, keygen: join(dir, 'none') })('abc'),
     ).rejects.toThrow(`Could not run ${join(dir, 'none')}, which is part of OpenSSH; install it.`);
   });
 
@@ -99,24 +101,26 @@ describe.skipIf(!hasOpenSsh)(`sshAnswer with ssh-keygen (${SKIPPED})`, () => {
     writeFileSync(program, '#!/bin/sh\nexit 3\n');
     chmodSync(program, 0o755);
     await expect(
-      sshAnswer({ login: 'alice', service: 'db', cert, file: alice.file, keygen: program })('abc'),
+      sshAnswer({ login: 'alice', service: 'db', cert, key: alice.file, keygen: program })('abc'),
     ).rejects.toThrow(/^.*silent failed: Command failed.*\.$/);
   });
 
   it('refuses a key that this version cannot sign for, before it runs anything', async () => {
-    const rsa = makeKey(dir, 'rsa', 'rsa');
-    await expect(sshAnswer({ login: 'alice', service: 'db', cert, file: rsa.publicFile })('abc')).rejects.toThrow(
-      'The key type ssh-rsa is not supported; use an ssh-ed25519 key.',
+    const rsa = makeKey(dir, 'rsa1024', 'rsa', undefined, 1024);
+    await expect(sshAnswer({ login: 'alice', service: 'db', cert, key: rsa.publicFile })('abc')).rejects.toThrow(
+      'The ssh-rsa key has 1024 bits, and at least 2048 are needed.',
     );
     const token = join(dir, 'token.pub');
-    writeFileSync(token, 'sk-ssh-ed25519@openssh.com AAAAGnNr token\n');
-    await expect(sshAnswer({ login: 'alice', service: 'db', cert, file: token })('abc')).rejects.toThrow(
-      'The key type sk-ssh-ed25519@openssh.com is not supported, since the gate cannot check its signatures; use an ssh-ed25519 key.',
+    const name = Buffer.from('sk-ssh-ed25519@openssh.com');
+    const blob = Buffer.concat([Buffer.from([0, 0, 0, name.length]), name, Buffer.alloc(8)]);
+    writeFileSync(token, `sk-ssh-ed25519@openssh.com ${blob.toString('base64')} token\n`);
+    await expect(sshAnswer({ login: 'alice', service: 'db', cert, key: token })('abc')).rejects.toThrow(
+      'The key type sk-ssh-ed25519@openssh.com is not supported, since its signatures cannot be checked here; use an ssh-ed25519 or ssh-rsa key.',
     );
   });
 
   it('rejects a login that is not one, when it is made', () => {
-    expect(() => sshAnswer({ login: 'a b', service: 'db', cert, file: alice.file })).toThrow(
+    expect(() => sshAnswer({ login: 'a b', service: 'db', cert, key: alice.file })).toThrow(
       '"a b" is not a GitHub login',
     );
   });
@@ -132,38 +136,90 @@ describe.skipIf(!hasOpenSsh)(`sshAnswer with ssh-keygen (${SKIPPED})`, () => {
       const first = check(await sshAnswer({ login: 'alice', service: 'db', cert, env: agent.env })('abc'), 'abc');
       expect(first.key.toString('base64')).toContain(alice.line.split(' ')[1]!);
       const chosen = check(
-        await sshAnswer({ login: 'bob', service: 'db', cert, env: agent.env, match: 'bob@desktop' })('abc'),
+        await sshAnswer({ login: 'bob', service: 'db', cert, env: agent.env, key: 'bob@desktop' })('abc'),
         'abc',
       );
       expect(chosen.key.toString('base64')).toContain(bob.line.split(' ')[1]!);
     });
 
+    it('picks a key by name, by fingerprint with or without SHA256:, and takes the first that matches', async () => {
+      const fingerprint = keyFingerprint(Buffer.from(bob.line.split(' ')[1]!, 'base64'));
+      const signer = async (key: string, env = agent.env) =>
+        check(await sshAnswer({ login: 'bob', service: 'db', cert, env, key })('abc'), 'abc').key.toString('base64');
+      for (const key of ['desktop', fingerprint, fingerprint.replace('SHA256:', ''), bob.line.split(' ')[1]!]) {
+        expect(await signer(key)).toContain(bob.line.split(' ')[1]!);
+      }
+      // Both keys have an example name in their line, so the first of the agent wins.
+      expect(await signer('@')).toContain(alice.line.split(' ')[1]!);
+    });
+
+    it('signs with an RSA key that the agent holds, found by its fingerprint', async () => {
+      const rsa = makeKey(dir, 'agent-rsa2048', 'rsa', 'rsa@desktop');
+      const holder = await startAgent(temporaryDirectory(), [alice, rsa]);
+      try {
+        const fingerprint = keyFingerprint(Buffer.from(rsa.line.split(' ')[1]!, 'base64'));
+        const answer = await sshAnswer({ login: 'alice', service: 'db', cert, env: holder.env, key: fingerprint })(
+          'abc',
+        );
+        expect(check(answer, 'abc').key.toString('base64')).toContain(rsa.line.split(' ')[1]!);
+      } finally {
+        holder.stop();
+      }
+    });
+
+    it('never reads a fingerprint as a file, and prefers a file to a key of the agent with that name', async () => {
+      const fingerprint = keyFingerprint(Buffer.from(bob.line.split(' ')[1]!, 'base64'));
+      const folder = temporaryDirectory();
+      // A file that is named like the fingerprint is not used.
+      const named = join(folder, fingerprint);
+      mkdirSync(dirname(named), { recursive: true });
+      writeFileSync(named, 'not a key');
+      const earlier = process.cwd();
+      process.chdir(folder);
+      try {
+        const answer = await sshAnswer({ login: 'bob', service: 'db', cert, env: agent.env, key: fingerprint })('abc');
+        expect(check(answer, 'abc').key.toString('base64')).toContain(bob.line.split(' ')[1]!);
+      } finally {
+        process.chdir(earlier);
+        rmSync(folder, { recursive: true, force: true });
+      }
+      // A file whose name also matches a key of the agent is the key.
+      const answer = await sshAnswer({ login: 'alice', service: 'db', cert, env: agent.env, key: alice.file })('abc');
+      expect(check(answer, 'abc').key.toString('base64')).toContain(alice.line.split(' ')[1]!);
+      const decoy = join(dir, 'bob@desktop');
+      writeFileSync(decoy, readFileSync(alice.file));
+      chmodSync(decoy, 0o600);
+      const wins = await sshAnswer({ login: 'alice', service: 'db', cert, env: agent.env, key: decoy })('abc');
+      expect(check(wins, 'abc').key.toString('base64')).toContain(alice.line.split(' ')[1]!);
+    });
+
     it('signs with a public key file, since the agent holds the private key', async () => {
-      const answer = await sshAnswer({ login: 'bob', service: 'db', cert, env: agent.env, file: bob.publicFile })(
-        'abc',
-      );
+      const answer = await sshAnswer({ login: 'bob', service: 'db', cert, env: agent.env, key: bob.publicFile })('abc');
       expect(check(answer, 'abc').key.toString('base64')).toContain(bob.line.split(' ')[1]!);
     });
 
     it('says so when the agent holds no key, or none that matches', async () => {
       await expect(
-        sshAnswer({ login: 'alice', service: 'db', cert, env: agent.env, ssh: unconfigured, match: 'carol' })('abc'),
+        sshAnswer({ login: 'alice', service: 'db', cert, env: agent.env, ssh: unconfigured, key: 'carol' })('abc'),
       ).rejects.toThrow(
-        'ssh-agent holds no ssh-ed25519 key with "carol" in its line; check ssh-add -L, or name a key file.',
+        /^"carol" is not a key file, and no key of ssh-agent matches it; ssh-agent holds these supported keys: SHA256:\S+ \(alice@laptop\), SHA256:\S+ \(bob@desktop\)\.$/,
       );
     });
 
     it('says so when the agent has no keys, or none of the type that the gate checks', async () => {
-      const rsa = makeKey(dir, 'agent-rsa', 'rsa');
+      const small = makeKey(dir, 'agent-rsa1024', 'rsa', undefined, 1024);
+      const ecdsa = makeKey(dir, 'agent-ecdsa', 'ecdsa');
       const empty = await startAgent(temporaryDirectory(), []);
       try {
         await expect(
           sshAnswer({ login: 'alice', service: 'db', cert, env: empty.env, ssh: unconfigured })('abc'),
         ).rejects.toThrow('ssh-add failed: The agent has no identities.');
-        execFileSync('ssh-add', ['-q', rsa.file], { env: empty.env });
+        for (const key of [small, ecdsa]) execFileSync('ssh-add', ['-q', key.file], { env: empty.env });
         await expect(
           sshAnswer({ login: 'alice', service: 'db', cert, env: empty.env, ssh: unconfigured })('abc'),
-        ).rejects.toThrow('ssh-agent holds no ssh-ed25519 key; add one with ssh-add, or name a key file.');
+        ).rejects.toThrow(
+          'ssh-agent holds no ssh-ed25519 key or ssh-rsa key of 2048 bits or more; add one with ssh-add, or name a key file.',
+        );
       } finally {
         empty.stop();
       }
@@ -224,16 +280,16 @@ describe.skipIf(!hasOpenSsh)(`sshAnswer with ssh-keygen (${SKIPPED})`, () => {
     });
 
     it('uses the configured agent when SSH_AUTH_SOCK has no key that matches', async () => {
-      const { key } = check(await answer({ env: other.env, match: 'bob@desktop' }), 'abc');
+      const { key } = check(await answer({ env: other.env, key: 'bob@desktop' }), 'abc');
       expect(key.toString('base64')).toContain(bob.line.split(' ')[1]!);
     });
 
     it('applies the match in the configured agent too, and keeps the first error', async () => {
-      await expect(answer({ env: empty.env, match: 'carol' })).rejects.toThrow(
+      await expect(answer({ env: empty.env, key: 'carol' })).rejects.toThrow(
         'ssh-add failed: The agent has no identities.',
       );
-      await expect(answer({ env: other.env, match: 'carol' })).rejects.toThrow(
-        'ssh-agent holds no ssh-ed25519 key with "carol" in its line; check ssh-add -L, or name a key file.',
+      await expect(answer({ env: other.env, key: 'carol' })).rejects.toThrow(
+        /^"carol" is not a key file, and no key of ssh-agent matches it; ssh-agent holds these supported keys: SHA256:\S+ \(alice@laptop\)\.$/,
       );
     });
 

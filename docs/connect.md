@@ -5,7 +5,7 @@
 ## Requirements
 
 - Node.js 24 or later on your machine, and OpenSSH, which has `ssh-keygen` and, for a key in an agent, `ssh-add`, and `ssh` to find a configured agent.
-- A GitHub account with an `ssh-ed25519` key, which is listed at `https://github.com/<login>.keys`. Other kinds of key are not supported yet.
+- A GitHub account with an `ssh-ed25519` key, or an `ssh-rsa` key of 2048 bits or more, which is listed at `https://github.com/<login>.keys`. Other kinds of key are not supported yet.
 - A GitHub token that can read the repository's Actions artifacts, from `GH_TOKEN` or `GITHUB_TOKEN`, or from `gh auth login`. It finds the run and downloads the endpoint. It goes to GitHub's API alone and never to the tunnel.
 - A host that lists your login in its `allow` input and, to stay open after its job's steps, a `hold`. See [Actions](actions.md#holding-a-run).
 
@@ -62,17 +62,20 @@ Press Ctrl-C to disconnect.
 
 Connect to `127.0.0.1:41234` with the client of your service, such as `psql`. It runs until you press Ctrl-C or the tunnel closes.
 
-The key comes from the agent in `SSH_AUTH_SOCK`. When that agent has no `ssh-ed25519` key, or there is no agent, the command uses the agent that your ssh configuration names with `IdentityAgent`, as `ssh -G github.com` reports it, such as the agent of 1Password. A key in `SSH_AUTH_SOCK` always wins, and the first error is the one that you see when neither agent has a key.
+The key comes from the agent in `SSH_AUTH_SOCK`. When that agent has no supported key, or there is no agent, the command uses the agent that your ssh configuration names with `IdentityAgent`, as `ssh -G github.com` reports it, such as the agent of 1Password. A key in `SSH_AUTH_SOCK` always wins, and the first error is the one that you see when neither agent has a key.
 
-| Option                    | Description                                                                                          |
-| ------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `--run <id>`              | The run to connect to. Without it, the latest run in progress that has an endpoint.                  |
-| `--branch <name>`         | Only look at the runs of this branch.                                                                |
-| `--name <name>`           | The name of the host, as in its `name` input. The default is `tunnel`.                               |
-| `--login <login>`         | The GitHub login to prove. Without it, the one that your token belongs to.                           |
-| `--key <file>`            | The ssh key file to sign with, public or private. Without it, a key from `ssh-agent`.                |
-| `--match <text>`          | With an agent, the first `ssh-ed25519` key whose `ssh-add -L` line has this text, such as a comment. |
-| `--service <name>=<port>` | The local port of a service. Without it, any free port. Repeat it for more services.                 |
+Without `--key`, the first supported key of the agent signs. To choose another, give `--key` the name or the fingerprint of the key. The name is any text of its `ssh-add -L` line, such as its comment, and the fingerprint is the `SHA256:` value that `ssh-add -l` prints, with or without the `SHA256:`. The first key that matches signs, and nothing says that others matched too. When the value names an existing file, the file is the key, even if a key of the agent matches the same text. A value that starts with `SHA256:` is never read as a file. When it is no file and no key of the agent matches, the error lists the fingerprints and comments of the supported keys of the agent. RSA keys sign with `rsa-sha2-512`, and the gate never accepts the legacy SHA-1 `ssh-rsa` signature.
+
+The option `--key` replaces `--match`, which is gone: use `--key <text>` where you used `--match <text>`.
+
+| Option                    | Description                                                                                                                                                                                               |
+| ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--run <id>`              | The run to connect to. Without it, the latest run in progress that has an endpoint.                                                                                                                       |
+| `--branch <name>`         | Only look at the runs of this branch.                                                                                                                                                                     |
+| `--name <name>`           | The name of the host, as in its `name` input. The default is `tunnel`.                                                                                                                                    |
+| `--login <login>`         | The GitHub login to prove. Without it, the one that your token belongs to.                                                                                                                                |
+| `--key <file-or-name>`    | A key file to sign with, public or private, or else the first key of `ssh-agent` whose `ssh-add -L` line has this text, or whose fingerprint is this. Without it, the first supported key of `ssh-agent`. |
+| `--service <name>=<port>` | The local port of a service. Without it, any free port. Repeat it for more services.                                                                                                                      |
 
 ## How It Works
 
@@ -87,6 +90,6 @@ The key comes from the agent in `SSH_AUTH_SOCK`. When that agent has no `ssh-ed2
 - **A held job exposes what the job can reach.** The services are open to the allowed logins, and the job still has its secrets, its network and its files, which a service may expose. Hold only runs that you are willing to open.
 - **Do not use `allow` or `hold` in workflows that run pull requests from forks.** [Limits](limits.md#holding-a-run) says why. Keep them to branches and pull requests of the repository.
 - **The tunnel's time is the tunnel's.** A free Pinggy tunnel closes after 60 minutes, whatever the hold says.
-- **Only `ssh-ed25519` keys work.** Hardware keys of the type `sk-ssh-ed25519@openssh.com` are not supported yet.
+- **Only `ssh-ed25519` and `ssh-rsa` keys work.** An RSA key needs at least 2048 bits. ECDSA keys and hardware keys, such as `sk-ssh-ed25519@openssh.com`, are not supported yet.
 
 [Troubleshooting](troubleshooting.md#connect) lists the messages of the command.

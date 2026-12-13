@@ -22,13 +22,19 @@ export interface TestKey {
 }
 
 // Makes a key pair with ssh-keygen in an owned temporary directory that the caller removes with the others.
-export function makeKey(dir: string, name: string, type = 'ed25519', comment = `${name}@example.com`): TestKey {
+export function makeKey(
+  dir: string,
+  name: string,
+  type = 'ed25519',
+  comment = `${name}@example.com`,
+  bits = 2048,
+): TestKey {
   const file = join(dir, name);
   execFileSync('ssh-keygen', [
     '-q',
     '-t',
     type,
-    ...(type === 'rsa' ? ['-b', '2048'] : []),
+    ...(type === 'rsa' ? ['-b', String(bits)] : []),
     '-N',
     '',
     '-C',

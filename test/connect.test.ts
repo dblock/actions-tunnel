@@ -185,7 +185,7 @@ describe.skipIf(!hasOpenSsh)(`connect (${SKIPPED})`, () => {
     await expect(connect({ repo: 'o/r', env, login: 'alice' })).rejects.toThrow(
       'The host did not accept the ssh key of alice',
     );
-    const connection = await connect({ repo: 'o/r', env, login: 'alice', match: 'alice@example.com' });
+    const connection = await connect({ repo: 'o/r', env, login: 'alice', key: 'alice@example.com' });
     closers.push(() => connection.close());
     expect(Object.keys(connection.services)).toEqual(['db', 'cache']);
   });
@@ -220,7 +220,7 @@ describe.skipIf(!hasOpenSsh)(`connect (${SKIPPED})`, () => {
     const started = await host(['alice'], [alice]);
     await started.publishTo(github, 7);
     await expect(connected({ key: mallory.file })).rejects.toThrow(
-      'The host did not accept the ssh key of alice; the keys that GitHub lists for alice must include an ssh-ed25519 key that signs.',
+      'The host did not accept the ssh key of alice; the keys that GitHub lists for alice must include an ssh-ed25519 key, or an ssh-rsa key of 2048 bits or more, that signs.',
     );
     expect(started.logs.some((line) => line.includes('Refused an ssh answer'))).toBe(true);
   });

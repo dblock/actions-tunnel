@@ -180,7 +180,7 @@ describe.skipIf(!hasOpenSsh)(`signatures of OpenSSH (${SKIPPED})`, () => {
   }
 
   const answer = async (key: TestKey, login = 'alice', challenge = 'abc', service = 'db', pem?: string) =>
-    sshAnswer({ login, service, cert: pem ?? (await cert), file: key.file })(challenge);
+    sshAnswer({ login, service, cert: pem ?? (await cert), key: key.file })(challenge);
 
   it('are verified in pure Node against the keys that GitHub lists, for the login that signed', async () => {
     const { verify } = await setup();
@@ -340,9 +340,12 @@ describe.skipIf(!hasOpenSsh)(`signatures of OpenSSH (${SKIPPED})`, () => {
       const kinds: [string, string][] = [
         [
           'sk-ssh-ed25519@openssh.com',
-          'The key type sk-ssh-ed25519@openssh.com is not supported, since its signatures cannot be checked here; use an ssh-ed25519 key.',
+          'The key type sk-ssh-ed25519@openssh.com is not supported, since its signatures cannot be checked here; use an ssh-ed25519 or ssh-rsa key.',
         ],
-        ['ssh-rsa', 'The key type ssh-rsa is not supported; use an ssh-ed25519 key.'],
+        [
+          'ecdsa-sha2-nistp256',
+          'The key type ecdsa-sha2-nistp256 is not supported; use an ssh-ed25519 or ssh-rsa key.',
+        ],
       ];
       for (const [type, reason] of kinds) {
         const publicKey = Buffer.concat([field(type), field(Buffer.alloc(32))]);

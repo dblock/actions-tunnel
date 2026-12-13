@@ -4,7 +4,7 @@ import { main, USAGE, type Io } from '../src/cli.js';
 import { startFakeGithub, type FakeGithub } from './helpers/fake-github.js';
 import { startFakeHost } from './helpers/outside.js';
 import { BANNER, ServiceClient, startService } from './helpers/service.js';
-import { hasOpenSsh, keysOf, makeKey, SKIPPED, temporaryDirectory, type TestKey } from './helpers/ssh.js';
+import { hasOpenSsh, keysOf, makeKey, SKIPPED, startAgent, temporaryDirectory, type TestKey } from './helpers/ssh.js';
 
 const dir = temporaryDirectory();
 const db = await startService();
@@ -47,6 +47,7 @@ describe('the command line', () => {
 
   it.each([
     [['--bogus'], /^Unknown option '--bogus'.*Run actions-tunnel --help for the options\.$/],
+    [['connect', 'o/r', '--match', 'alice'], /^Unknown option '--match'.*Run actions-tunnel --help for the options\.$/],
     [['--run'], /Run actions-tunnel --help for the options\.$/],
     [['hello', 'o/r'], /^The command must be: actions-tunnel connect <owner\/repo>\. /],
     [['connect'], /^The command must be: actions-tunnel connect <owner\/repo>\. /],
@@ -154,6 +155,24 @@ describe.skipIf(!hasOpenSsh)(`the connect command (${SKIPPED})`, () => {
     expect(await result.done).toBe(0);
     expect(result.out.at(-1)).toBe('Disconnected.');
     expect(result.err).toEqual([]);
+  });
+
+  it('picks the key of ssh-agent that --key names, such as an RSA key by its comment', async () => {
+    const rsa = makeKey(dir, 'rsa', 'rsa', 'laptop-rsa');
+    const github = await startFakeGithub();
+    closers.push(() => github.close());
+    github.addRun({ id: 42 });
+    const host = await startFakeHost({ db: db.port }, { allow: ['alice'], sshKeys: keysOf({ alice: [rsa] }) });
+    closers.push(() => host.channel.close());
+    await host.publishTo(github, 42);
+    const agent = await startAgent(temporaryDirectory(), [alice, rsa]);
+    closers.push(() => agent.stop());
+    const env = { GH_TOKEN: 'secret-token', GITHUB_API_URL: github.url, SSH_AUTH_SOCK: agent.env.SSH_AUTH_SOCK };
+    const result = await run(['connect', 'o/r', '--key', 'laptop-rsa'], github, { env });
+    await waitForOutput(() => result.out.includes('Press Ctrl-C to disconnect.'));
+    expect(result.out[0]).toBe('Connected to run 42 of o/r as alice.');
+    result.interrupt();
+    expect(await result.done).toBe(0);
   });
 
   it('stops with an error when the tunnel closes', async () => {

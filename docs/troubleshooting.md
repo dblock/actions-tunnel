@@ -136,19 +136,21 @@ Add the login to the `allow` input of the host, or pass the one that it allows w
 
 ### The Host Did Not Accept the Key
 
-> The host did not accept the ssh key of dblock; the keys that GitHub lists for dblock must include an ssh-ed25519 key that signs.
+> The host did not accept the ssh key of dblock; the keys that GitHub lists for dblock must include an ssh-ed25519 key, or an ssh-rsa key of 2048 bits or more, that signs.
 
-The key that signed is not an `ssh-ed25519` key that GitHub lists for the login, or GitHub did not answer the host in time. Add the key to the account, which lists its keys at `https://github.com/<login>.keys`, or name another with `--key` or `--match`. The host's log says which in a line that starts with `Refused an ssh answer:`.
+The key that signed is not an `ssh-ed25519` key, or an `ssh-rsa` key of 2048 bits or more, that GitHub lists for the login, or GitHub did not answer the host in time. Add the key to the account, which lists its keys at `https://github.com/<login>.keys`, or name another with `--key`. The host's log says which in a line that starts with `Refused an ssh answer:`.
 
 ### The Key Cannot Sign
 
-> ssh-agent holds no ssh-ed25519 key; add one with ssh-add, or name a key file.
+> ssh-agent holds no ssh-ed25519 key or ssh-rsa key of 2048 bits or more; add one with ssh-add, or name a key file.
 
 > Could not run ssh-keygen, which is part of OpenSSH; install it.
 
-> The key type ssh-rsa is not supported; use an ssh-ed25519 key.
+> "work" is not a key file, and no key of ssh-agent matches it; ssh-agent holds these supported keys: SHA256:... (dblock@laptop).
 
-The agent is the one in `SSH_AUTH_SOCK`, or, when that has no `ssh-ed25519` key, the one that `ssh -G github.com` reports as `IdentityAgent`. Add the key to an agent with `ssh-add`, give a key file with `--key`, or install OpenSSH. Only `ssh-ed25519` keys work in this version.
+> The gate would not accept this key: The ssh-rsa key has 1024 bits, and at least 2048 are needed.
+
+The agent is the one in `SSH_AUTH_SOCK`, or, when that has no supported key, the one that `ssh -G github.com` reports as `IdentityAgent`. Add the key to an agent with `ssh-add`, give a key file with `--key`, or install OpenSSH. Only `ssh-ed25519` keys and `ssh-rsa` keys of 2048 bits or more work in this version. The value of `--key` is a file when one exists, and otherwise the name or the fingerprint of a key of the agent, so check the spelling with `ssh-add -l`.
 
 ### The Tunnel Closed
 
@@ -197,7 +199,7 @@ The gate did not accept the job, and gives the reason:
 
 > The host refused the connection: The ssh answer is not accepted.
 
-The gate gives this one reason for every ssh answer that it refuses, so that a stranger learns nothing. The host's log says which it was, in a line that starts with `Refused an ssh answer:`: the login is not in `allow`, GitHub lists no `ssh-ed25519` key for it, the signing key is not one of them, the signature is for another challenge, service or certificate, or GitHub did not answer in time. Only `ssh-ed25519` keys work in this version.
+The gate gives this one reason for every ssh answer that it refuses, so that a stranger learns nothing. The host's log says which it was, in a line that starts with `Refused an ssh answer:`: the login is not in `allow`, GitHub lists no supported key for it, the signing key is not one of them, the signature is for another challenge, service or certificate, or GitHub did not answer in time. Only `ssh-ed25519` keys and `ssh-rsa` keys of 2048 bits or more work in this version.
 
 ### The Job Cannot Get a Token
 

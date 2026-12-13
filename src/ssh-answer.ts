@@ -6,7 +6,7 @@ import { promisify } from 'node:util';
 import { certificateFingerprint } from './certificate.js';
 import { message } from './client.js';
 import type { Answer } from './gate.js';
-import { checkLogin, NAMESPACE, signedMessage } from './ssh.js';
+import { checkLogin, keyFingerprint, NAMESPACE, parsePublicKey, signedMessage, verifySignature } from './ssh.js';
 
 // The client side of an ssh answer: it signs the message of a challenge with `ssh-keygen -Y sign`, which can use a key
 // that ssh-agent holds, such as one on a hardware token, so the private key never reaches this code. The answer is
@@ -21,11 +21,10 @@ export interface SshAnswerOptions {
   service: string;
   // The gate's certificate, in PEM, which the signature names too.
   cert: string;
-  // A public key file, or a private key file, to sign with. Without it, the key comes from ssh-agent.
-  file?: string;
-  // Which of the keys that ssh-agent holds to use: the first ssh-ed25519 key whose line has this text, such as a part of
-  // its comment. Without it, the first ssh-ed25519 key.
-  match?: string;
+  // A public key file, or a private key file, to sign with. When no such file exists, or the value starts with SHA256:,
+  // it names a key of ssh-agent instead: the first supported key whose ssh-add -L line has this text, such as a part of
+  // its comment, or whose fingerprint is this value. Without it, the first supported key of ssh-agent.
+  key?: string;
   // The environment of ssh-keygen, ssh-add and ssh, such as SSH_AUTH_SOCK. It is the process's own unless given.
   env?: NodeJS.ProcessEnv;
   // The programs to run, which are looked up on the path unless given. ssh only reads the configuration, to find the
@@ -61,29 +60,57 @@ async function tool(
   }
 }
 
-// Says that a public key line is of a type that this version cannot sign for.
+// Says that a public key file is of a type that the gate cannot check. A private key file is checked after it signs.
 function checkType(line: string): void {
-  const type = /^((?:ssh|ecdsa|sk)-\S+) [A-Za-z0-9+/=]+/.exec(line.trim())?.[1];
-  if (type === undefined || type === 'ssh-ed25519') return;
-  throw new Error(
-    type.startsWith('sk-')
-      ? `The key type ${type} is not supported, since the gate cannot check its signatures; use an ssh-ed25519 key.`
-      : `The key type ${type} is not supported; use an ssh-ed25519 key.`,
-  );
+  const data = /^(?:ssh|ecdsa|sk)-\S+ ([A-Za-z0-9+/=]+)/.exec(line.trim())?.[1];
+  if (data !== undefined) parsePublicKey(Buffer.from(data, 'base64'));
 }
 
-// The first ssh-ed25519 key that an agent holds, as a public key line, or the error that says why there is none.
+interface AgentLine {
+  line: string;
+  fingerprint: string;
+  comment: string;
+}
+
+// The supported keys in the output of ssh-add -L: ssh-ed25519 keys, and ssh-rsa keys of at least 2048 bits.
+function supportedKeys(output: string): AgentLine[] {
+  const keys: AgentLine[] = [];
+  for (const line of output.split('\n')) {
+    const [type, data, ...comment] = line.trim().split(/\s+/);
+    if (type === undefined || data === undefined || !/^[A-Za-z0-9+/]+={0,2}$/.test(data)) continue;
+    const blob = Buffer.from(data, 'base64');
+    try {
+      if (parsePublicKey(blob).type !== type) continue;
+    } catch {
+      continue;
+    }
+    keys.push({ line: line.trim(), fingerprint: keyFingerprint(blob), comment: comment.join(' ') });
+  }
+  return keys;
+}
+
+// The first supported key that an agent holds and that the choice names, as a public key line, or the error that says
+// why there is none.
 async function search(options: SshAnswerOptions, env: NodeJS.ProcessEnv | undefined): Promise<string | Error> {
-  const { match, add = 'ssh-add' } = options;
+  const { key: agentKey, add = 'ssh-add' } = options;
   try {
-    const lines = (await tool(add, ['-L'], env)).split('\n').filter((line) => line.startsWith('ssh-ed25519 '));
-    return (
-      lines.find((line) => match === undefined || line.includes(match)) ??
-      new Error(
-        match === undefined
-          ? 'ssh-agent holds no ssh-ed25519 key; add one with ssh-add, or name a key file.'
-          : `ssh-agent holds no ssh-ed25519 key with "${match}" in its line; check ssh-add -L, or name a key file.`,
-      )
+    const keys = supportedKeys(await tool(add, ['-L'], env));
+    if (keys.length === 0) {
+      return new Error(
+        'ssh-agent holds no ssh-ed25519 key or ssh-rsa key of 2048 bits or more; add one with ssh-add, or name a key file.',
+      );
+    }
+    const found = keys.find(
+      (key) =>
+        agentKey === undefined ||
+        key.fingerprint === agentKey ||
+        key.fingerprint === `SHA256:${agentKey}` ||
+        key.line.includes(agentKey),
+    );
+    if (found !== undefined) return found.line;
+    const held = keys.map((key) => (key.comment === '' ? key.fingerprint : `${key.fingerprint} (${key.comment})`));
+    return new Error(
+      `"${agentKey}" is not a key file, and no key of ssh-agent matches it; ssh-agent holds these supported keys: ${held.join(', ')}.`,
     );
   } catch (error) {
     return error as Error;
@@ -105,7 +132,7 @@ async function configuredAgent(options: SshAnswerOptions): Promise<string | unde
   }
 }
 
-// The first ssh-ed25519 key that ssh-agent holds, with the environment of the agent that holds it. The agent of
+// The first supported key that ssh-agent holds, with the environment of the agent that holds it. The agent of
 // SSH_AUTH_SOCK comes first. When it has no such key, the agent that the ssh configuration names is tried, and when that
 // has none either, the error is the first one.
 async function agentKey(options: SshAnswerOptions): Promise<{ line: string; env: NodeJS.ProcessEnv | undefined }> {
@@ -121,12 +148,19 @@ async function agentKey(options: SshAnswerOptions): Promise<{ line: string; env:
   throw first;
 }
 
+// Whether the value of the key option names an existing file, which is then the key. A value that starts with SHA256: is
+// a fingerprint, and is never read as a file.
+async function isFile(value: string | undefined): Promise<boolean> {
+  if (value === undefined || value.startsWith('SHA256:')) return false;
+  return (await stat(value).catch(() => undefined))?.isFile() === true;
+}
+
 // Signs a message with ssh-keygen in the namespace of this project, and returns the binary signature in base64.
 async function sign(options: SshAnswerOptions, text: string): Promise<string> {
-  const { file, keygen = 'ssh-keygen' } = options;
+  const { keygen = 'ssh-keygen' } = options;
   const dir = await mkdtemp(join(tmpdir(), 'actions-tunnel-ssh-'));
   try {
-    let key = file;
+    let key = (await isFile(options.key)) ? options.key : undefined;
     let env = options.env;
     if (key === undefined) {
       key = join(dir, 'agent.pub');
@@ -138,12 +172,20 @@ async function sign(options: SshAnswerOptions, text: string): Promise<string> {
     }
     const target = join(dir, 'message');
     await writeFile(target, text);
-    await tool(keygen, ['-Y', 'sign', '-n', NAMESPACE, '-f', key, target], env);
+    // The hash is SHA-512, and an RSA key then signs with rsa-sha2-512, never with SHA-1.
+    await tool(keygen, ['-Y', 'sign', '-Ohashalg=sha512', '-n', NAMESPACE, '-f', key, target], env);
     const armored = await readFile(`${target}.sig`, 'utf8');
-    return armored
+    const signature = armored
       .split('\n')
       .filter((line) => line !== '' && !line.startsWith('-----'))
       .join('');
+    // Check the signature as the gate will, so that a key that it would refuse fails here with the reason.
+    try {
+      verifySignature(Buffer.from(signature, 'base64'), text);
+    } catch (error) {
+      throw new Error(`The gate would not accept this key: ${message(error)}`, { cause: error });
+    }
+    return signature;
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

@@ -28,10 +28,9 @@ export interface ConnectOptions {
   branch?: string;
   // The GitHub login to prove, or the one that the token belongs to.
   login?: string;
-  // A key file to sign with, or a key from ssh-agent.
+  // A key file to sign with. When no such file exists, the first supported key of ssh-agent whose ssh-add -L line has this
+  // text, or whose fingerprint is this. Without it, the first supported key of ssh-agent.
   key?: string;
-  // Which key of the agent: the first ssh-ed25519 key that has this text in its line.
-  match?: string;
   // The local port of a service that is not to have any free one.
   ports?: Record<string, number>;
   env?: NodeJS.ProcessEnv;
@@ -128,8 +127,7 @@ export async function connect(options: ConnectOptions): Promise<Connection> {
     throw new Error(`The host of run ${found.id} does not allow ${login}; it allows ${published.allow.join(', ')}.`);
   }
   const key = {
-    ...(options.key === undefined ? {} : { file: options.key }),
-    ...(options.match === undefined ? {} : { match: options.match }),
+    ...(options.key === undefined ? {} : { key: options.key }),
     ...(options.keygen === undefined ? {} : { keygen: options.keygen }),
     ...(options.add === undefined ? {} : { add: options.add }),
     ...(options.ssh === undefined ? {} : { ssh: options.ssh }),
@@ -151,7 +149,7 @@ export async function connect(options: ConnectOptions): Promise<Connection> {
     }
     if (message(error).endsWith(REFUSED)) {
       throw new Error(
-        `The host did not accept the ssh key of ${login}; the keys that GitHub lists for ${login} must include an ssh-ed25519 key that signs.`,
+        `The host did not accept the ssh key of ${login}; the keys that GitHub lists for ${login} must include an ssh-ed25519 key, or an ssh-rsa key of 2048 bits or more, that signs.`,
         { cause: error },
       );
     }

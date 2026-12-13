@@ -15,8 +15,8 @@ Options:
   --branch <name>         Only look at the runs of this branch.
   --name <name>           The name of the host, as in its name input. The default is tunnel.
   --login <login>         The GitHub login to prove. The default is the one that your token belongs to.
-  --key <file>            The ssh key file to sign with. The default is a key from ssh-agent.
-  --match <text>          Use the first ssh-ed25519 key of ssh-agent that has this text in its ssh-add -L line.
+  --key <file-or-name>    A key file to sign with, or else the first key of ssh-agent whose ssh-add -L line has this text,
+                          or whose fingerprint is this SHA256 value. The default is the first key of ssh-agent.
   --service <name>=<port> The local port of a service. The default is any free port. It can be given more than once.
   --help                  Prints this text.
 
@@ -99,7 +99,6 @@ async function run(argv: string[], io: Io): Promise<number> {
         name: { type: 'string' },
         login: { type: 'string' },
         key: { type: 'string' },
-        match: { type: 'string' },
         service: { type: 'string', multiple: true },
         help: { type: 'boolean' },
       },
@@ -134,7 +133,6 @@ async function run(argv: string[], io: Io): Promise<number> {
       ...(values.branch === undefined ? {} : { branch: values.branch }),
       ...(values.login === undefined ? {} : { login: values.login }),
       ...(values.key === undefined ? {} : { key: values.key }),
-      ...(values.match === undefined ? {} : { match: values.match }),
       ...(io.keepaliveMs === undefined ? {} : { keepaliveMs: io.keepaliveMs }),
     });
     io.out(`Connected to run ${connection.run.id} of ${connection.repo} as ${connection.login}.`);
