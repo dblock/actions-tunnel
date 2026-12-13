@@ -1,7 +1,7 @@
 import { parseArgs } from 'node:util';
 import { message } from './client.js';
 import { connect, type Connection } from './connect.js';
-import type { SigningKey } from './ssh-answer.js';
+import type { KeyEvent } from './events.js';
 import { isServiceName } from './scope.js';
 
 // The command line of actions-tunnel, which makes a machine outside a run one more worker of it.
@@ -49,10 +49,11 @@ function parsePorts(values: string[]): Record<string, number> {
 }
 
 // The line that says which key signs, with the public fingerprint and comment only, never a path.
-function describeKey(login: string, key: SigningKey): string {
+export function describeKey(key: KeyEvent): string {
   const comment = key.comment === undefined ? '' : ` (${key.comment})`;
   const where = key.source === 'agent' ? 'from ssh-agent' : 'from the key file';
-  return `Signing as ${login} with the ${key.type} key ${key.fingerprint}${comment} ${where}.`;
+  const as = key.login === undefined ? '' : ` as ${key.login}`;
+  return `Signing${as} with the ${key.keyType} key ${key.fingerprint}${comment} ${where}.`;
 }
 
 const arrow = (connection: Connection): string[] =>
@@ -141,7 +142,9 @@ async function run(argv: string[], io: Io): Promise<number> {
       ...(values.branch === undefined ? {} : { branch: values.branch }),
       ...(values.login === undefined ? {} : { login: values.login }),
       ...(values.key === undefined ? {} : { key: values.key }),
-      onKey: (key, login) => io.err(describeKey(login, key)),
+      onEvent: (event) => {
+        if (event.type === 'key') io.err(describeKey(event));
+      },
       ...(io.keepaliveMs === undefined ? {} : { keepaliveMs: io.keepaliveMs }),
     });
     io.out(`Connected to run ${connection.run.id} of ${connection.repo} as ${connection.login}.`);

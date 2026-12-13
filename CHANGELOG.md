@@ -3,6 +3,7 @@
 ## 0.3.0 (Next)
 
 - [#34](https://github.com/dblock/actions-tunnel/pull/34): Reported the ssh key that signs, with the `onKey` option and a line of `connect` - [@dblock](https://github.com/dblock).
+- [#35](https://github.com/dblock/actions-tunnel/pull/35): Replaced `onKey` and `onConnection` with one `onEvent` option that reports the key, authentication, connection and tunnel events. Breaking: `onKey` and `onConnection` are gone - [@dblock](https://github.com/dblock).
 - Your contribution here.
 
 ## 0.2.0 (2026/12/13)

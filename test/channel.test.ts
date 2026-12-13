@@ -14,6 +14,7 @@ import {
   type HostOptions,
   type JoinedChannel,
 } from '../src/channel.js';
+import type { TunnelEvent } from '../src/events.js';
 import { discoverChannelEndpoint, parseChannelEndpoint } from '../src/endpoint.js';
 import type { TunnelKind } from '../src/tunnels/index.js';
 import { MemoryArtifacts } from './helpers/artifacts.js';
@@ -254,6 +255,66 @@ describe('hostChannel and joinChannel', () => {
     );
     expect(() => host({ services: { 'a--b': 80 } })).toThrow('not "a--b"');
     expect(tunnel.opened).toEqual([]);
+  });
+
+  it('reports the tunnel, the authentication and the connections as events, with no address or secret in them', async () => {
+    const events: TunnelEvent[] = [];
+    const hosted = host({ onEvent: (event) => void events.push(event) });
+    await hosted.channel.publish();
+    const { joined } = await joinedBy(hosted);
+    const client = await ServiceClient.open(joined.services.db!, 5_000);
+    expect(await client.ask('hi')).toBe('echo: hi');
+    client.close();
+    const mine = (event: TunnelEvent) => event.type === 'connection' && event.state === 'close' && event.bytesIn === 3;
+    await expect.poll(() => events.some(mine)).toBe(true);
+    await hosted.channel.close();
+    expect(events.filter((event) => event.type === 'tunnel')).toEqual([
+      { type: 'tunnel', state: 'starting', provider: 'loopback' },
+      { type: 'tunnel', state: 'ready', provider: 'loopback' },
+      { type: 'tunnel', state: 'closed', provider: 'loopback' },
+    ]);
+    // The jobs of the run have no login, and each connection was let in by an auth event before it opened.
+    expect(events.filter((event) => event.type === 'auth')).toContainEqual({ type: 'auth', accepted: true });
+    expect(events).toContainEqual({ type: 'connection', state: 'open', service: 'db' });
+    expect(events.find(mine)).toEqual({
+      type: 'connection',
+      state: 'close',
+      service: 'db',
+      durationMs: expect.any(Number),
+      bytesIn: 'hi\n'.length,
+      bytesOut: `${BANNER}\necho: hi\n`.length,
+    });
+    const text = JSON.stringify(events);
+    expect(text).not.toContain('127.0.0.1');
+    expect(text).not.toContain('PRIVATE');
+    expect(text).not.toContain('BEGIN');
+  });
+
+  it('does not close its tunnel again, or report it closed, when the tunnel never opened', async () => {
+    const events: TunnelEvent[] = [];
+    const failing: TunnelKind = {
+      name: 'failing',
+      server: 'localhost',
+      open: () => Promise.reject(new Error('No tunnel.')),
+    };
+    const hosted = host({
+      tunnel: { kind: failing, server: 'localhost' },
+      onEvent: (event) => void events.push(event),
+    });
+    await expect(hosted.channel.opened).rejects.toThrow('No tunnel.');
+    await hosted.channel.close();
+    expect(events).toEqual([{ type: 'tunnel', state: 'starting', provider: 'failing' }]);
+  });
+
+  it('keeps working when its event handler throws', async () => {
+    const hosted = host({
+      onEvent: () => {
+        throw new Error('The handler failed.');
+      },
+    });
+    await hosted.channel.publish();
+    const { joined } = await joinedBy(hosted);
+    await expect(exchange(hosted.channel, joined)).resolves.toEqual(both);
   });
 
   it('keeps the services apart when one of them fails', async () => {

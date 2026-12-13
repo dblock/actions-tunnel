@@ -2,6 +2,7 @@ import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { makeCertificate, type Certificate } from './certificate.js';
+import { Refusal } from './events.js';
 import type { Answer, Verify } from './gate.js';
 import { checkScope, DEFAULT_SCOPE } from './scope.js';
 
@@ -126,8 +127,8 @@ export const certificateAnswer: Answer = () => Promise.resolve('certificate');
 // clients without it go on, as one with allowed logins does, is where the context says that it did not.
 export const certificateVerifier: Verify = (answer, _challenge, { authorized }) => {
   if (answer !== 'certificate')
-    return Promise.reject(new Error('The client did not answer with the certificate of this run.'));
+    return Promise.reject(new Refusal('The client did not answer with the certificate of this run.', 'no-certificate'));
   return authorized
     ? Promise.resolve()
-    : Promise.reject(new Error('The client did not show the certificate of this run.'));
+    : Promise.reject(new Refusal('The client did not show the certificate of this run.', 'no-certificate'));
 };

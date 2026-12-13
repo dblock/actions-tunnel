@@ -67,10 +67,19 @@ describe('a host and a worker', () => {
     expect(host.failures).toEqual([]);
     expect(host.outputs.address).toMatch(/^127\.0\.0\.1:\d+$/);
     expect(host.state).toMatchObject({ name: 'tunnel', workers: '1', timeout: '30' });
-    expect(host.lines).toEqual([
+    expect(host.lines.slice(0, 2)).toEqual([
       `The host serves db, cache at ${host.outputs.address}.`,
       'Workers prove that they belong to this run with a key that the host saved in the Actions cache.',
     ]);
+    // The events of the tunnel and the gate are one sentence each.
+    expect(host.lines).toEqual(
+      expect.arrayContaining([
+        'The pinggy tunnel is starting.',
+        'The pinggy tunnel is ready.',
+        'Accepted a client.',
+        'Opened a connection to db.',
+      ]),
+    );
 
     const worker = job('work', { timeout: '30' });
     await worker.main();
@@ -172,7 +181,7 @@ describe('a host and a worker', () => {
     appendFileSync(filesOf('host', 'tunnel').log, '::add-mask::later\nlater line\n');
     await host.post();
     expect(host.secrets).toContain('later');
-    expect(host.lines.slice(before)).toEqual(['later line']);
+    expect(host.lines.slice(before)).toEqual(['later line', 'The pinggy tunnel is closed.']);
   });
 
   it('keep two hosts apart by name, and the post step of each stops its own', async () => {

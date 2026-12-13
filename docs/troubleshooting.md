@@ -38,6 +38,21 @@ The cache did not take the key, for example because its quota is used up. Retry,
 
 Not an error. The post step of `host` is holding the services because `hold` is set, and says so every minute. It ends when the time is up or a job releases the host, as in [Limits](limits.md#holding-a-run).
 
+### Reading Auth Refusals
+
+> Refused dblock with the key SHA256:..., because of key-not-listed.
+
+The `host` action logs one sentence for each answer that the gate decides, and a library user gets the same facts as `auth` events. A client is told only `The ssh answer is not accepted.`, and the reason is in the host's log:
+
+- `malformed-answer`: the client did not send `ssh:<login>:<signature>`. It is not a version of `actions-tunnel connect`.
+- `login-not-allowed`: the login is not in the `allow` input. Add it, or connect as another login with `--login`.
+- `bad-signature`: the signature is not for this connection, or is damaged. Connect again, and check that the client and the host are of the same release.
+- `weak-rsa-key`: the key is an ssh-rsa key of fewer than 2048 bits. Use a bigger key, or an ssh-ed25519 key.
+- `unsupported-key`: the key is of a type that the gate cannot check, such as ECDSA, or a hardware key. Use an ssh-ed25519 key, or an ssh-rsa key of 2048 bits or more.
+- `key-not-listed`: the key is not one of the keys that `https://github.com/<login>.keys` lists. The line names the fingerprint, so compare it with the one that `connect` prints. Add the key to the account, or name another with `--key`.
+- `keys-unavailable`: the host could not read the keys of the login from GitHub in time, or the login does not exist. Try again.
+- `token-invalid`, `wrong-run` and `no-certificate`: a job did not prove that it belongs to the run, as [The Host Refused the Connection](#the-host-refused-the-connection) explains.
+
 ### Allowed Logins Take TLS
 
 > The allowed logins prove themselves with a signature that is tied to the gate's certificate, which takes TLS, so the host runs nothing rather than send the traffic in the clear; set encrypt to true and auth to auto, oidc or key, or leave allow empty.

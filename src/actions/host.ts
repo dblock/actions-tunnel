@@ -5,6 +5,7 @@ import { rm } from 'node:fs/promises';
 import { parseAllow, parseHold, parseName, parseSeconds, parseServices, parseWorkers } from '../action-inputs.js';
 import { actionsKeyCache } from '../channel.js';
 import { filesOf, readState, stopDetached, type Files } from '../detached.js';
+import { describeEvent } from '../events.js';
 import { finishHost, serveHost, startHost } from '../host.js';
 import { parseAuth, parseEncrypt, type AuthInput } from '../inputs.js';
 import { checkScope, DEFAULT_SCOPE } from '../scope.js';
@@ -114,6 +115,10 @@ export async function hostServe(env: NodeJS.ProcessEnv = process.env): Promise<v
     log: (line) => console.log(line),
     warn: (line) => console.log(`Warning: ${line}`),
     hide: (secret) => core.setSecret(secret),
+    onEvent: (event) => {
+      const line = describeEvent(event);
+      if (line !== undefined) console.log(line);
+    },
   });
 }
 

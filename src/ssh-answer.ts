@@ -5,6 +5,7 @@ import { isAbsolute, join } from 'node:path';
 import { promisify } from 'node:util';
 import { certificateFingerprint } from './certificate.js';
 import { message } from './client.js';
+import { emitter, type EventHandler, type KeyEvent } from './events.js';
 import type { Answer } from './gate.js';
 import { checkLogin, keyFingerprint, NAMESPACE, parsePublicKey, signedMessage, verifySignature } from './ssh.js';
 
@@ -13,17 +14,6 @@ import { checkLogin, keyFingerprint, NAMESPACE, parsePublicKey, signedMessage, v
 // `ssh:<login>:<base64 of the binary SSHSIG signature>`, one token without spaces, which the gate checks.
 
 const run = promisify(execFile);
-
-// The key that signs, as far as its public part says. Nothing of the private key is in it.
-export interface SigningKey {
-  type: 'ssh-ed25519' | 'ssh-rsa';
-  // The SHA256: fingerprint, as ssh-keygen -l prints it.
-  fingerprint: string;
-  // The comment of the public key, when it is known. A private key file has one only when a .pub file is next to it.
-  comment?: string;
-  // Whether ssh-agent holds the key, or a key file was given.
-  source: 'agent' | 'key-file';
-}
 
 export interface SshAnswerOptions {
   // The GitHub login that the key belongs to.
@@ -43,9 +33,9 @@ export interface SshAnswerOptions {
   keygen?: string;
   add?: string;
   ssh?: string;
-  // Called with the key after it has signed, for each answer, so a caller that prints it should print each fingerprint
-  // once. It gets the public fingerprint and comment only.
-  onKey?: (key: SigningKey) => void;
+  // Called with a key event after the key has signed, for each answer, so a caller that prints it should print each
+  // fingerprint once. It gets the public fingerprint and comment only.
+  onEvent?: EventHandler;
 }
 
 // Runs a program with an argument list and no shell, and says in a sentence why it failed.
@@ -212,14 +202,17 @@ async function sign(options: SshAnswerOptions, text: string): Promise<string> {
     } catch (error) {
       throw new Error(`The gate would not accept this key: ${message(error)}`, { cause: error });
     }
-    if (options.onKey) {
+    if (options.onEvent) {
       const comment = await commentOf(key, blob);
-      options.onKey({
-        type: parsePublicKey(blob).type,
+      const event: KeyEvent = {
+        type: 'key',
+        login: options.login.toLowerCase(),
+        keyType: parsePublicKey(blob).type,
         fingerprint: keyFingerprint(blob),
         ...(comment === undefined ? {} : { comment }),
         source: fromAgent ? 'agent' : 'key-file',
-      });
+      };
+      emitter(options.onEvent)(event);
     }
     return signature;
   } finally {

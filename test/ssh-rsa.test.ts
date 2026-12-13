@@ -166,8 +166,8 @@ describe.skipIf(!hasOpenSsh)(`keys of OpenSSH (${SKIPPED})`, () => {
 
       it('accepts an RSA key that the login has, and an ed25519 key beside it', async () => {
         const verify = verifierFor({ alice: [ed, rsa], bob: [rsa] });
-        await expect(verify(await answerOf(rsa), 'abc', await gate())).resolves.toBeUndefined();
-        await expect(verify(await answerOf(ed), 'abc', await gate())).resolves.toBeUndefined();
+        await expect(verify(await answerOf(rsa), 'abc', await gate())).resolves.toMatchObject({ login: 'alice' });
+        await expect(verify(await answerOf(ed), 'abc', await gate())).resolves.toMatchObject({ login: 'alice' });
       });
 
       it('refuses an RSA key that the login does not list, whoever else lists it', async () => {

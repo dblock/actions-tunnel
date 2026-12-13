@@ -194,8 +194,13 @@ describe.skipIf(!hasOpenSsh)(`connect (${SKIPPED})`, () => {
     await fakeGithub();
     github.addRun({ id: 7 });
     await (await host(['alice'], [alice])).publishTo(github, 7);
-    const seen: [string, string][] = [];
-    const connection = await connected({ key: alice.file, onKey: (key, login) => seen.push([key.fingerprint, login]) });
+    const seen: [string, string | undefined][] = [];
+    const connection = await connected({
+      key: alice.file,
+      onEvent: (event) => {
+        if (event.type === 'key') seen.push([event.fingerprint, event.login]);
+      },
+    });
     // Both services answered, and a second connection to one signs again, with the same key.
     const { port } = connection.services.db!;
     (await ServiceClient.open({ host: '127.0.0.1', port }, 5_000, BANNER)).close();

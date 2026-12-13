@@ -4,7 +4,8 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { certificateFingerprint, makeCertificate } from '../src/certificate.js';
-import { sshAnswer, type SigningKey } from '../src/ssh-answer.js';
+import type { KeyEvent, TunnelEvent } from '../src/events.js';
+import { sshAnswer } from '../src/ssh-answer.js';
 import { keyFingerprint, signedMessage, verifySignature } from '../src/ssh.js';
 import { hasOpenSsh, makeKey, SKIPPED, startAgent, temporaryDirectory, type TestKey } from './helpers/ssh.js';
 
@@ -68,26 +69,27 @@ describe.skipIf(!hasOpenSsh)(`sshAnswer with ssh-keygen (${SKIPPED})`, () => {
   });
 
   it('reports the key file that signs: a private file with a .pub next to it, a public file, and a private file alone', async () => {
-    const seen: SigningKey[] = [];
-    const onKey = (key: SigningKey) => seen.push(key);
+    const seen: TunnelEvent[] = [];
+    const onEvent = (event: TunnelEvent) => void seen.push(event);
     const rsa = makeKey(dir, 'file-report-rsa', 'rsa', 'rsa@file');
     const lone = makeKey(dir, 'file-report-lone', 'ed25519');
     rmSync(lone.publicFile);
     for (const key of [alice.file, bob.publicFile, rsa.file, lone.file]) {
-      await sshAnswer({ login: 'alice', service: 'db', cert, key, onKey })('abc');
+      await sshAnswer({ login: 'alice', service: 'db', cert, key, onEvent })('abc');
     }
+    const base = { type: 'key', login: 'alice', source: 'key-file' } satisfies Partial<KeyEvent>;
     const fingerprint = (key: TestKey) => keyFingerprint(Buffer.from(key.line.split(' ')[1]!, 'base64'));
     expect(seen).toEqual([
-      { type: 'ssh-ed25519', fingerprint: fingerprint(alice), comment: 'alice@laptop', source: 'key-file' },
-      { type: 'ssh-ed25519', fingerprint: fingerprint(bob), comment: 'bob@desktop', source: 'key-file' },
-      { type: 'ssh-rsa', fingerprint: fingerprint(rsa), comment: 'rsa@file', source: 'key-file' },
-      { type: 'ssh-ed25519', fingerprint: fingerprint(lone), source: 'key-file' },
+      { ...base, keyType: 'ssh-ed25519', fingerprint: fingerprint(alice), comment: 'alice@laptop' },
+      { ...base, keyType: 'ssh-ed25519', fingerprint: fingerprint(bob), comment: 'bob@desktop' },
+      { ...base, keyType: 'ssh-rsa', fingerprint: fingerprint(rsa), comment: 'rsa@file' },
+      { ...base, keyType: 'ssh-ed25519', fingerprint: fingerprint(lone) },
     ]);
     expect(JSON.stringify(seen)).not.toContain(dir);
   });
 
   it('does not report a key that fails to sign', async () => {
-    const seen: SigningKey[] = [];
+    const seen: TunnelEvent[] = [];
     await expect(
       sshAnswer({
         login: 'alice',
@@ -95,7 +97,7 @@ describe.skipIf(!hasOpenSsh)(`sshAnswer with ssh-keygen (${SKIPPED})`, () => {
         cert,
         key: join(dir, 'missing'),
         env: { PATH: '' },
-        onKey: (k) => seen.push(k),
+        onEvent: (event) => void seen.push(event),
       })('abc'),
     ).rejects.toThrow();
     expect(seen).toEqual([]);
@@ -231,8 +233,8 @@ describe.skipIf(!hasOpenSsh)(`sshAnswer with ssh-keygen (${SKIPPED})`, () => {
       const rsa = makeKey(dir, 'agent-report-rsa', 'rsa', 'rsa@report');
       const held = await startAgent(temporaryDirectory(), [rsa, alice]);
       try {
-        const seen: SigningKey[] = [];
-        const onKey = (key: SigningKey) => seen.push(key);
+        const seen: TunnelEvent[] = [];
+        const onEvent = (event: TunnelEvent) => void seen.push(event);
         const make = (key?: string) =>
           sshAnswer({
             login: 'alice',
@@ -240,20 +242,24 @@ describe.skipIf(!hasOpenSsh)(`sshAnswer with ssh-keygen (${SKIPPED})`, () => {
             cert,
             env: held.env,
             ssh: unconfigured,
-            onKey,
+            onEvent,
             ...(key ? { key } : {}),
           });
         await make()('abc');
         await make('alice@laptop')('abc');
         expect(seen).toEqual([
           {
-            type: 'ssh-rsa',
+            type: 'key',
+            login: 'alice',
+            keyType: 'ssh-rsa',
             fingerprint: expect.stringMatching(/^SHA256:\S+$/),
             comment: 'rsa@report',
             source: 'agent',
           },
           {
-            type: 'ssh-ed25519',
+            type: 'key',
+            login: 'alice',
+            keyType: 'ssh-ed25519',
             fingerprint: keyFingerprint(Buffer.from(alice.line.split(' ')[1]!, 'base64')),
             comment: 'alice@laptop',
             source: 'agent',

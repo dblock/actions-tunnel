@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { createRemoteJWKSet, decodeJwt, jwtVerify, type JWTVerifyGetKey } from 'jose';
 import { message } from './client.js';
 import type { Auth } from './endpoint.js';
+import { Refusal } from './events.js';
 import type { Verify } from './gate.js';
 import type { AuthInput } from './inputs.js';
 import { DEFAULT_SCOPE } from './scope.js';
@@ -115,10 +116,11 @@ export function verifier(
       audience: audience(challenge, scope),
       algorithms: ['RS256'],
     }).catch((error: unknown) => {
-      throw new Error(`The token is not valid: ${message(error)}.`);
+      throw new Refusal(`The token is not valid: ${message(error)}.`, 'token-invalid');
     });
     for (const [claim, name] of Object.entries(CLAIMS)) {
-      if (payload[claim] !== own[claim as keyof typeof CLAIMS]) throw new Error(`The token is for another ${name}.`);
+      if (payload[claim] !== own[claim as keyof typeof CLAIMS])
+        throw new Refusal(`The token is for another ${name}.`, 'wrong-run');
     }
   };
 }

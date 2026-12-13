@@ -109,7 +109,12 @@ describe('a gate that is told of its connections, and a passage on a port that i
         async (answer) => {
           if (answer !== 'right') throw new Error('Wrong answer.');
         },
-        { timeoutMs: 2_000, onConnection: (event) => events.push(event) },
+        {
+          timeoutMs: 2_000,
+          onEvent: (event) => {
+            if (event.type === 'connection') events.push(event.state);
+          },
+        },
       ),
     );
     const refused = await passage(local(opened.port), () => 'wrong');

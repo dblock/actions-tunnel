@@ -1,5 +1,6 @@
 import { createHash, createPublicKey, verify } from 'node:crypto';
 import { message } from './client.js';
+import { Refusal, type Identity } from './events.js';
 import type { Verify } from './gate.js';
 
 // People outside the run, such as someone on a laptop, prove who they are with the SSH key that they have on GitHub, and
@@ -114,10 +115,15 @@ export function parsePublicKey(blob: Buffer): PublicKey {
     const modulus = unsigned(reader.string());
     reader.done();
     const bits = bitLength(modulus);
-    if (bits < MIN_RSA_BITS)
-      throw new Error(`The ssh-rsa key has ${bits} bits, and at least ${MIN_RSA_BITS} are needed.`);
-    if (bits > MAX_RSA_BITS)
-      throw new Error(`The ssh-rsa key has ${bits} bits, and at most ${MAX_RSA_BITS} are allowed.`);
+    if (bits < MIN_RSA_BITS) {
+      throw new Refusal(`The ssh-rsa key has ${bits} bits, and at least ${MIN_RSA_BITS} are needed.`, 'weak-rsa-key');
+    }
+    if (bits > MAX_RSA_BITS) {
+      throw new Refusal(
+        `The ssh-rsa key has ${bits} bits, and at most ${MAX_RSA_BITS} are allowed.`,
+        'unsupported-key',
+      );
+    }
     if (
       (modulus[modulus.length - 1]! & 1) === 0 ||
       ((exponent[exponent.length - 1] ?? 0) & 1) === 0 ||
@@ -126,10 +132,11 @@ export function parsePublicKey(blob: Buffer): PublicKey {
       throw new Error('The public key is not an ssh-rsa key.');
     return { type, exponent, modulus, bits };
   }
-  throw new Error(
+  throw new Refusal(
     type.startsWith('sk-')
       ? `The key type ${type} is not supported, since its signatures cannot be checked here; use an ${ED25519} or ${RSA} key.`
       : `The key type ${type} is not supported; use an ${ED25519} or ${RSA} key.`,
+    'unsupported-key',
   );
 }
 
@@ -260,19 +267,34 @@ export interface SshVerifierOptions {
 export function sshVerifier({ allow, keys, log }: SshVerifierOptions): Verify {
   const allowed = new Set(allow);
   return async (answer, challenge, { service, fingerprint }) => {
+    // What is known of who asks, which a refusal reports.
+    const who: Identity = {};
     try {
       const [, login = '', encoded = '', ...rest] = answer.split(':');
       if (rest.length > 0 || !/^[A-Za-z0-9+/]+={0,2}$/.test(encoded))
-        throw new Error('The answer is not ssh:<login>:<signature>.');
-      if (!isLogin(login) || !allowed.has(login.toLowerCase())) throw new Error(`"${login}" is not allowed.`);
+        throw new Refusal('The answer is not ssh:<login>:<signature>.', 'malformed-answer');
+      if (isLogin(login)) who.login = login.toLowerCase();
+      if (!isLogin(login) || !allowed.has(login.toLowerCase()))
+        throw new Refusal(`"${login}" is not allowed.`, 'login-not-allowed');
       if (fingerprint === undefined)
-        throw new Error('The gate does not speak TLS, so there is no certificate to bind to.');
-      const publicKey = verifySignature(Buffer.from(encoded, 'base64'), signedMessage(challenge, service, fingerprint));
-      const owned = await keys(login.toLowerCase());
-      if (!owned.some((key) => key.equals(publicKey))) throw new Error(`The key is not one of the keys of ${login}.`);
+        throw new Refusal('The gate does not speak TLS, so there is no certificate to bind to.', 'refused');
+      let publicKey: Buffer;
+      try {
+        publicKey = verifySignature(Buffer.from(encoded, 'base64'), signedMessage(challenge, service, fingerprint));
+      } catch (error) {
+        throw error instanceof Refusal ? error : new Refusal(message(error), 'bad-signature');
+      }
+      who.fingerprint = keyFingerprint(publicKey);
+      const owned = await keys(login.toLowerCase()).catch((error: unknown) => {
+        throw new Refusal(message(error), 'keys-unavailable');
+      });
+      if (!owned.some((key) => key.equals(publicKey)))
+        throw new Refusal(`The key is not one of the keys of ${login}.`, 'key-not-listed');
+      return who;
     } catch (error) {
       log(`Refused an ssh answer: ${message(error)}`);
-      throw new Error(REFUSED, { cause: error });
+      // Everything above throws a Refusal, which says why.
+      throw new Refusal(REFUSED, (error as Refusal).reason, who, { cause: error });
     }
   };
 }

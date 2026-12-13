@@ -1,7 +1,7 @@
 import { chmodSync, copyFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { main, USAGE, type Io } from '../src/cli.js';
+import { describeKey, main, USAGE, type Io } from '../src/cli.js';
 import { startFakeGithub, type FakeGithub } from './helpers/fake-github.js';
 import { startFakeHost } from './helpers/outside.js';
 import { BANNER, ServiceClient, startService } from './helpers/service.js';
@@ -34,6 +34,16 @@ async function run(argv: string[], github?: FakeGithub, extra: Partial<Io> = {})
   });
   return { out, err, done, interrupt: () => controller.abort() };
 }
+
+describe('describeKey', () => {
+  it('says which key signs, with the login when it is known', () => {
+    const key = { type: 'key', keyType: 'ssh-rsa', fingerprint: 'SHA256:abc', source: 'agent' } as const;
+    expect(describeKey(key)).toBe('Signing with the ssh-rsa key SHA256:abc from ssh-agent.');
+    expect(describeKey({ ...key, login: 'alice', comment: 'laptop' })).toBe(
+      'Signing as alice with the ssh-rsa key SHA256:abc (laptop) from ssh-agent.',
+    );
+  });
+});
 
 describe('the command line', () => {
   it('prints its usage for --help, and for no command with an error code', async () => {
