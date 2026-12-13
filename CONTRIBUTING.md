@@ -10,9 +10,10 @@ Install Node.js 24 or later, then run these from the checkout.
 - `npm test` runs the unit tests with coverage, which prints per-file line and branch numbers and writes `coverage/lcov.info`.
 - `npm run lint` checks types, code style, formatting, and the Markdown documentation, including title-case headings, one line per paragraph, links, spelling and unreachable pages.
 - `npm run build` compiles the package to `dist`.
+- `npm run package:check` installs the packed archive into an empty consumer and imports it, as the Package workflow and the release do. It uses the archive in `PACKAGE_ARCHIVE`, and packs one when it is unset.
 - `npm run format` fixes what the formatters can.
 
-Run `npm run lint`, `npm test` and `npm run build` before every commit and push, and fix failures rather than pushing unverified changes. A change to the package or to its public entry points also needs the packed archive installed into an empty consumer and imported, which the Package workflow does.
+Run `npm run lint`, `npm test` and `npm run build` before every commit and push, and fix failures rather than pushing unverified changes. A change to the package or to its public entry points also needs the packed archive installed into an empty consumer and imported, which the Package workflow does with `npm run package:check`.
 
 Spelling uses reviewed vocabulary in `.spellcheck.txt`. Add a word only after checking that the text is not a typo, keep the file sorted, and do not exclude files to silence the check.
 
@@ -34,4 +35,4 @@ Tests live in `test` and run with [Vitest](https://vitest.dev). Add focused beha
 - Say in an AI-assisted commit and pull request that an AI helped, and add the co-author trailer that your tool uses.
 - Continuous integration runs the Test, Lint and Package workflows. Wait for them and fix failures.
 
-Releases follow [RELEASING](RELEASING.md). Nobody publishes, tags or sets up a trusted publisher without explicit authorization from the maintainer.
+Releases follow [RELEASING](RELEASING.md) and are automated with npm-package-release, which `test/release.test.ts` exercises with simulated publication and hosting. The release workflow pushes straight to `master`, and the ruleset must allow that, so ordinary development still goes through pull requests even though writers could push directly. Nobody publishes, tags or sets up a trusted publisher without explicit authorization from the maintainer.

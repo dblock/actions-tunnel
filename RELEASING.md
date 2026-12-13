@@ -1,14 +1,56 @@
 # Releasing
 
-This document is provisional until release automation exists, and nothing here authorizes publishing.
+Releases use [npm-package-release](https://github.com/dblock/npm-package-release), configured in [`npr.config.js`](npr.config.js). One version releases the `host` and `join` actions, as a GitHub release, and the `actions-tunnel` npm package. Workflows use the actions through a major version tag, such as `dblock/actions-tunnel/host@v0`, which points at the latest release. Only the maintainer releases, and nothing in this document authorizes publishing, tagging, or changing the settings of the repository.
 
-## Process
+## The Release
 
-- Keep the version in `package.json`, the lockfile and the `## <version> (Next)` heading of the changelog the same.
-- Validate with `npm run lint`, `npm test` and `npm run build`, and install the exact archive that `npm pack` makes into an empty consumer.
-- Publish only the validated archive, through the release workflow once it exists, and never by hand.
-- After a release, check the version and its provenance on npm, the tag on the release commit, the GitHub release and the next development commit.
+`master` holds only source. A release commits the dated changelog and version as `Prepare release 0.1.0` on `master`, then builds, commits the bundles on top as `Build release 0.1.0`, and tags that commit `v0.1.0`. It packs the npm package from that build commit, and publishes it with npm Trusted Publishing. It moves `v0` to the same commit, attaches the zip of the actions and the npm package to the GitHub release, and commits `Prepare next development iteration, 0.1.1` on `master`.
 
-## The Actions
+- Keep the version in `package.json`, the lockfile and the `## <version> (Next)` heading of the changelog the same. The workflow updates all three, so check them before you dispatch it.
+- Validation runs `npm test` and `npm run lint`, and then installs the exact archive that will be published into an empty consumer with `npm run package:check`, which imports the package. The archive is passed in `PACKAGE_ARCHIVE`. Without it, the script packs a fresh one with `npm pack`. It takes the only archive in an empty directory, so it does not depend on the shape of `npm pack --json`, which is an array in npm 11 and an object keyed by package name in npm 12. The action zip is checked for its bundles. A failed validation publishes nothing.
+- The workflow publishes through npm Trusted Publishing. It needs no npm token, and nobody publishes by hand.
+- The release is the exact validated archive. The registry tarball, the GitHub release asset and the retained artifact have the same checksums.
 
-The bundles of the `host` and `join` actions, `host/dist` and `join/dist`, are built by `npm run build` and are not committed to the default branch. The release workflow must build them and commit them to the commit that the release tag points at, so that a workflow that uses `dblock/actions-tunnel/host@v0` finds `dist/main.mjs`, `dist/post.mjs` and `dist/serve.mjs`. The tag, and a floating major tag that follows it, never point at a commit without the bundles. The npm package does not ship them. There is no release automation yet.
+## The Bundles
+
+The bundles of the actions, `host/dist` and `join/dist`, are built by `npm run build` and are ignored by Git, so `master` never has them. `uses: dblock/actions-tunnel/host@v0` runs `dist/main.mjs`, `dist/post.mjs` and `dist/serve.mjs` from the tag, so the tag must have them. The `GitHubAction` project in `npr.config.js` builds them, and adds `host/dist`, `join/dist` and `dist` to the build commit, which is the only parent of the release commit. The tag `v0.1.0` and the floating tag `v0` point at the build commit and never at a commit without the bundles. `dist` is added too, because the npm package is packed from the build commit without running the build. The build commit is never on `master`.
+
+The documentation uses `@v0`, which every 0.x release moves, so a release does not rewrite it. A test checks that the pins in the README and in `docs/actions.md` name the major version of the package. Change them when the package reaches 1.0.0.
+
+## First Release
+
+npm configures a trusted publisher only for an existing package, so the maintainer reserves the name with a deprecated `0.0.0` placeholder and trusts the workflow. Keep the checked-in version at the unpublished `0.1.0`, which the workflow publishes. In their own terminal, because npm needs browser two-factor authentication:
+
+```sh
+npm exec --offline -- npr bootstrap --dry-run
+npm login --registry=https://registry.npmjs.org
+npm exec --offline -- npr bootstrap
+npm trust list
+```
+
+Check that `npm trust list` shows `dblock/actions-tunnel`, the workflow `release.yml`, the environment `release`, and direct publication, not stage-only. A new trusted publisher expires unless it publishes within two days, so dispatch the first release promptly after. If npm was still processing the placeholder, it may have no deprecation notice. Deprecating `0.0.0` after the first release is optional.
+
+The workflow pushes release commits, tags and the next development commit directly to `master`. That needs the maintainer to authorize removing the `pull_request` rule from the branch ruleset, and to keep the rules against force pushes and deletion with no bypass actors. Removing the rule lets every writer push directly to `master`, not only the workflow. Ordinary development still goes through pull requests. The `release` environment is created by the first run, and can be limited to `master`. Each dispatch needs authorization from the maintainer too.
+
+## Making a Release
+
+1. Check that CI passes on `master` and that [CHANGELOG](CHANGELOG.md) lists the changes under `## 0.1.0 (Next)`.
+2. With authorization from the maintainer, dispatch the `Release` workflow from `master`. Pass `version` to release another version.
+
+   ```sh
+   gh workflow run release.yml
+   ```
+
+3. A dispatch does not confirm publication. Check the workflow run, the version and its provenance on npm, and the checksums of the registry tarball, the GitHub release asset and the retained artifact. Check that the tag `v0.1.0` and `v0` point at the build commit with the bundles, that the GitHub release has the zip and the package, and that `master` has a `## 0.1.1 (Next)` section.
+
+   ```sh
+   gh release view v0.1.0
+   git ls-remote --tags origin v0 v0.1.0
+   npm view actions-tunnel@0.1.0 version dist.integrity dist.shasum
+   ```
+
+If a release fails partway, inspect the retained artifacts, the registry and the remote refs before you run it again. It reuses what it already pushed and never moves a release tag.
+
+## Testing the Release
+
+`test/release.test.ts` runs the real workflow from `npr.config.js` with the testing services of npm-package-release: simulated publication and hosting, and a local Git remote. It checks the dated changelog, the tag, the next development commit, the bundles on the tag and not on `master`, the documentation pins, and the byte-identical archives. It stands in for the build and the package's dependencies, so it needs no network. The Package workflow runs `npm run package:check` with the npm versions that the release uses.

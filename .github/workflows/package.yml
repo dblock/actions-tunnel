@@ -14,29 +14,26 @@ concurrency:
 
 jobs:
   package:
-    name: Package (Node ${{ matrix.entry.node }})
+    name: Package (Node ${{ matrix.entry.node }}, npm ${{ matrix.entry.npm }})
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
         entry:
-          - { node: '24' }
-          - { node: '26' }
+          - { node: '24', npm: '11' }
+          - { node: '24', npm: '12' }
+          - { node: '26', npm: '12' }
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
           node-version: ${{ matrix.entry.node }}
           cache: npm
+      - name: Select npm Version
+        run: npm install --global npm@${{ matrix.entry.npm }}
       - name: Install Dependencies
         run: npm ci
       - name: Build
         run: npm run build
       - name: Check the npm Package
-        run: |
-          consumer="$(mktemp -d)"
-          npm pack --pack-destination "$consumer"
-          cd "$consumer"
-          npm init --yes > /dev/null
-          npm install --ignore-scripts ./actions-tunnel-*.tgz
-          node --input-type=module --eval "await import('actions-tunnel')"
+        run: npm run package:check

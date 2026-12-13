@@ -6,4 +6,5 @@
 - [#4](https://github.com/dblock/actions-tunnel/pull/4): Served several named services behind one gate, which raises the handshake version to 3 - [@dblock](https://github.com/dblock).
 - [#5](https://github.com/dblock/actions-tunnel/pull/5): Added the lifecycle of a channel that outlives the step that opens it - [@dblock](https://github.com/dblock).
 - [#6](https://github.com/dblock/actions-tunnel/pull/6): Added the host and join actions - [@dblock](https://github.com/dblock).
+- [#7](https://github.com/dblock/actions-tunnel/pull/7): Added release automation with npm-package-release - [@dblock](https://github.com/dblock).
 - Your contribution here.
