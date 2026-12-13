@@ -3,7 +3,15 @@
 // the npm package from that build commit. See RELEASING.md.
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { GitHubAction, HookValidator, IntrideaChangelog, NpmPackage, ReleaseWorkflow } from 'npm-package-release';
+import {
+  GitHubAction,
+  HookValidator,
+  IntrideaChangelog,
+  LifecycleHooks,
+  NpmPackage,
+  ReleaseWorkflow,
+} from 'npm-package-release';
+import { pinCheckout } from './scripts/pin-actions.mjs';
 
 const bundles = ['main.mjs', 'post.mjs', 'serve.mjs'];
 
@@ -19,6 +27,19 @@ async function validateArtifact({ archive, consumer, run }) {
         throw new Error(`The action archive has no ${action}/dist/${bundle}.`);
       }
     }
+  }
+}
+
+// Pins the actions in the README and the documentation to the build commit of the release tag, in the commit that opens
+// the next version, so that the default branch documents the release that was just made. Running it again changes
+// nothing, since the tag does not move.
+class PinActions {
+  id = 'pin-actions';
+
+  async run({ context }) {
+    const tag = `v${context.releasedVersion}`;
+    const sha = (await context.run('git', ['rev-parse', `${tag}^{commit}`])).trim();
+    pinCheckout(context.cwd, sha, context.releasedVersion);
   }
 }
 
@@ -42,8 +63,9 @@ export function createReleaseWorkflow(services = {}) {
       }),
       new NpmPackage(),
     ],
-    // The README and the documentation use the floating tag, dblock/actions-tunnel/host@v0, which every 0.x release moves.
+    // The floating tag v0 moves with every 0.x release, for those who use it. The documentation pins the commit instead.
     floatingTags: ['major'],
+    hooks: new LifecycleHooks().after('next', new PinActions()),
     validator: new HookValidator({ validateArtifact }),
     ...services,
   });

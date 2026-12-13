@@ -43,7 +43,7 @@ describe('the workflow examples in the Markdown', () => {
     'are valid YAML that uses real actions and inputs: %s',
     (_name, { block }) => {
       for (const step of steps(parse(block))) {
-        const action = /^dblock\/actions-tunnel\/([\w-]+)@v\d+$/.exec(step.uses)?.[1];
+        const action = /^dblock\/actions-tunnel\/([\w-]+)@(?:[0-9a-f]{40}|v\d+)$/.exec(step.uses)?.[1];
         if (action === undefined) continue;
         expect(existsSync(new URL(`${action}/action.yml`, root)), step.uses).toBe(true);
         const { inputs = {} } = parse(read(`${action}/action.yml`)) as { inputs?: Record<string, unknown> };

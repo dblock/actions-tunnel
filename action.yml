@@ -1,5 +1,5 @@
 # The Marketplace lists one action for each repository, and it must have its manifest here. This is the host action, with
-# the bundles of host/dist, so that dblock/actions-tunnel@v0 and dblock/actions-tunnel/host@v0 are the same. The
+# the bundles of host/dist, so that dblock/actions-tunnel and dblock/actions-tunnel/host are the same. The
 # work action has no listing of its own. test/root-action.test.ts keeps this file in step with host/action.yml.
 name: actions-tunnel
 description: Securely share TCP services between the jobs of one GitHub Actions workflow run.

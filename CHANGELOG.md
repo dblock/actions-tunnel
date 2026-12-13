@@ -4,6 +4,7 @@
 
 - [#27](https://github.com/dblock/actions-tunnel/pull/27): Made the release test independent of the real changelog, so that the release can run the tests after it opens the next version - [@dblock](https://github.com/dblock).
 - [#28](https://github.com/dblock/actions-tunnel/pull/28): Added an npm badge to the README - [@dblock](https://github.com/dblock).
+- [#29](https://github.com/dblock/actions-tunnel/pull/29): Pinned the actions in the documentation to the commit of the latest release, and made the release update the pins - [@dblock](https://github.com/dblock).
 - Your contribution here.
 
 ## 0.1.0 (2026/12/13)

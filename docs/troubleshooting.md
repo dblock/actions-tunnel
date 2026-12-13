@@ -215,7 +215,7 @@ The host used `auth: key`, or `auto` in a pull request from a fork, and the work
 
 > The host did not greet this worker as a gate of actions-tunnel version 3 does.
 
-The host runs another release of actions-tunnel or another `scope`. Use the same release and the same `scope` in `host` and `work`, as in `dblock/actions-tunnel/host@v0` and `work@v0`.
+The host runs another release of actions-tunnel or another `scope`. Use the same release and the same `scope` in `host` and `work`, as in the examples, which pin both to the same commit.
 
 ### The Host Closes the Connection
 

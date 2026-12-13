@@ -30,7 +30,7 @@ jobs:
     steps:
       - run: docker run --detach --publish 127.0.0.1:5432:5432 --env POSTGRES_PASSWORD=postgres postgres
       - id: tunnel
-        uses: dblock/actions-tunnel/host@v0
+        uses: dblock/actions-tunnel/host@6b26a5a55bdffb59eb96013ae31bccd35e71949b # v0.1.0
         with:
           services: db=5432
           allow: dblock

@@ -11,7 +11,7 @@ jobs:
       id-token: write
     steps:
       # Start the service, then share it.
-      - uses: dblock/actions-tunnel/host@v0
+      - uses: dblock/actions-tunnel/host@6b26a5a55bdffb59eb96013ae31bccd35e71949b # v0.1.0
         with:
           services: db=5432
           workers: 3
@@ -25,7 +25,7 @@ jobs:
         shard: [1, 2, 3]
     steps:
       - id: tunnel
-        uses: dblock/actions-tunnel/work@v0
+        uses: dblock/actions-tunnel/work@6b26a5a55bdffb59eb96013ae31bccd35e71949b # v0.1.0
       # The service is on 127.0.0.1 at the port in ${{ fromJSON(steps.tunnel.outputs.ports).db }}.
 ```
 
@@ -107,7 +107,7 @@ jobs:
       contents: read
       id-token: write
     steps:
-      - uses: dblock/actions-tunnel/host@v0
+      - uses: dblock/actions-tunnel/host@6b26a5a55bdffb59eb96013ae31bccd35e71949b # v0.1.0
         with:
           services: db=5432
           workers: 1

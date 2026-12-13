@@ -71,6 +71,7 @@ README is for a first use: what the project does, installation, the smallest wor
 - Release automation is npm-package-release, pinned exactly together with the tag in `release.yml`. Upgrade both together.
   - The tag has the `host/dist`, `work/dist` and `dist` bundles, and `master` never does.
   - Releasing, publishing, tagging, and removing the `pull_request` rule that the release needs, need authorization from the maintainer, as RELEASING says. Ordinary development still goes through pull requests.
+- The documentation pins the actions to the full commit of the latest release, with a comment that names it. The release rewrites these pins with `scripts/pin-actions.mjs`, so do not change them by hand, and write new examples with the same form.
 - Update the documentation and the changelog in the pull request that changes behavior. Markdown has one source line per paragraph and title-case headings, and the spelling vocabulary lives in `.spellcheck.txt`, which stays sorted.
 - GitHub Actions workflows are named Test, Lint, Package, Release, Benchmarks and the four `Demo` workflows, and Benchmarks and the demos run only on demand.
 - In workflows, use one `matrix.entry` array of explicit combinations written as inline mappings, such as `- { node: '24' }`, and no `include` or `exclude`.

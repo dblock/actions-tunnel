@@ -138,10 +138,13 @@ describe('the release workflow', () => {
     expect(JSON.parse(await project.remoteFile('v0.1.0', 'package.json')).version).toBe('0.1.0');
     expect(JSON.parse(await project.remoteFile('master', 'package.json')).version).toBe('0.1.1');
 
-    // The documentation uses the floating tag, which the release moved, in the tag and on the default branch.
-    for (const ref of ['v0.1.0', 'master']) {
-      expect(await project.remoteFile(ref, 'README.md')).toMatch(/dblock\/actions-tunnel\/host@v0\b(?!\.)/);
-      expect(await project.remoteFile(ref, 'docs/actions.md')).toMatch(/dblock\/actions-tunnel\/work@v0\b(?!\.)/);
+    // The documentation on the default branch pins the build commit of the release, which the tag has, and the
+    // documentation in the tag keeps the pins that it had.
+    const pin = new RegExp(`dblock/actions-tunnel/(host|work)@${tagged} # v0\\.1\\.0`);
+    expect(await project.remoteFile('master', 'README.md')).toMatch(pin);
+    expect(await project.remoteFile('master', 'docs/actions.md')).toMatch(pin);
+    for (const path of ['README.md', 'docs/actions.md']) {
+      expect(await project.remoteFile('v0.1.0', path), path).not.toContain(tagged ?? '');
     }
 
     // The archives are the exact bytes that were published and hosted.
@@ -179,14 +182,21 @@ describe('the release workflow', () => {
 });
 
 describe('the documentation pins', () => {
-  it('use the floating tag of the major version of the package', () => {
+  it('are full commits of one release, which the comment names, and not older than the package', () => {
     const major = packageJson.version.split('.')[0];
-    for (const path of ['README.md', 'docs/actions.md']) {
-      const pins = [
-        ...readFileSync(join(root, path), 'utf8').matchAll(/dblock\/actions-tunnel\/(?:host|work)@(v[\w.]+)/g),
+    const shas = new Set<string>();
+    for (const path of ['README.md', 'docs/actions.md', 'docs/connect.md']) {
+      const uses = [
+        ...readFileSync(join(root, path), 'utf8').matchAll(/dblock\/actions-tunnel\/(?:host|work)@\S+.*$/gm),
       ];
-      expect(pins.length, path).toBeGreaterThan(0);
-      for (const [, tag] of pins) expect(tag, path).toBe(`v${major}`);
+      expect(uses.length, path).toBeGreaterThan(0);
+      for (const [line] of uses) {
+        const pin = /@([0-9a-f]{40}) # v(\d+)\.\d+\.\d+$/.exec(line);
+        expect(pin, `${path}: ${line}`).not.toBeNull();
+        expect(pin?.[2], path).toBe(major);
+        shas.add(pin?.[1] ?? '');
+      }
     }
+    expect([...shas]).toHaveLength(1);
   });
 });
