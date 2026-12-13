@@ -17,6 +17,10 @@ The bundles of the actions, `host/dist` and `work/dist`, are built by `npm run b
 
 The documentation uses `@v0`, which every 0.x release moves, so a release does not rewrite it. A test checks that the pins in the README and in `docs/actions.md` name the major version of the package. Change them when the package reaches 1.0.0.
 
+## The Marketplace
+
+The GitHub Marketplace lists one action for each repository, and it reads the `action.yml` at the root of the repository. The root `action.yml` is the `host` action with `main` and `post` pointing at `host/dist`, so `dblock/actions-tunnel@v0` and `dblock/actions-tunnel/host@v0` run the same bundles. The `work` action is used by its path and has no listing. `test/root-action.test.ts` keeps the root manifest in step with `host/action.yml`. A release is listed when its GitHub release is published with the option to publish it to the Marketplace, which needs the Marketplace Developer Agreement accepted by the owner and is not done by the workflow, so it needs the maintainer.
+
 ## First Release
 
 npm configures a trusted publisher only for an existing package, so the maintainer reserves the name with a deprecated `0.0.0` placeholder and trusts the workflow. Keep the checked-in version at the unpublished `0.1.0`, which the workflow publishes. In their own terminal, because npm needs browser two-factor authentication:

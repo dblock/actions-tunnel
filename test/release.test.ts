@@ -67,6 +67,7 @@ async function fixture() {
     '.gitignore',
     'CHANGELOG.md',
     'README.md',
+    'action.yml',
     'bin/actions-tunnel.mjs',
     'docs/actions.md',
     'docs/channel.md',

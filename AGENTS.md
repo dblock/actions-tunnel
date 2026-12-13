@@ -14,7 +14,7 @@ actions-tunnel lets the jobs of one GitHub Actions workflow run securely share T
   - `cli.ts`, `connect.ts`, `github.ts` and `zip.ts` are the `actions-tunnel connect` command, and `bin/actions-tunnel.mjs` is its thin entry, which `package.json` names in `bin` and `files`.
   - `action-inputs.ts` parses the inputs of the actions, and `src/actions` holds what each action's steps do.
   - `src/entries` holds the small scripts that esbuild bundles into `host/dist` and `work/dist`, which are not committed.
-- `host` and `work` hold `action.yml` of the two actions, and `build.mjs` makes the bundles.
+- `host` and `work` hold `action.yml` of the two actions, and `build.mjs` makes the bundles. The root `action.yml` is the `host` action for the Marketplace and must stay in step with `host/action.yml`.
 - `test` holds the Vitest tests, one file per source file or behavior:
   - `test/entries` runs the real entries of the actions against the stand-ins in `test/helpers/actions.ts`.
   - `test/helpers/service.ts` is the small TCP service that the tests put behind a gate.

@@ -36,7 +36,8 @@ export function createReleaseWorkflow(services = {}) {
     projects: [
       new GitHubAction({
         name: 'actions-tunnel',
-        actions: ['host', 'work'],
+        // The root action is the one that the Marketplace lists. It runs the bundles of host.
+        actions: ['.', 'host', 'work'],
         output: ['host/dist', 'work/dist', 'dist'],
       }),
       new NpmPackage(),

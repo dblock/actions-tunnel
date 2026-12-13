@@ -42,7 +42,7 @@ The host job starts your service, which listens only on the runner, and the `hos
 
 Use the two actions in a workflow. There is nothing to install.
 
-- `dblock/actions-tunnel/host@v0` shares services that run in a job.
+- `dblock/actions-tunnel/host@v0` shares services that run in a job. `dblock/actions-tunnel@v0`, the action that the GitHub Marketplace lists, is the same action.
 - `dblock/actions-tunnel/work@v0` reaches them from other jobs.
 
 The actions need a runner that supports Node.js 24 actions, which is version 2.327.1 or later of the runner. GitHub-hosted runners qualify. To use the channel from your own code, install the package, which needs Node.js 24 or later:
