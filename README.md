@@ -4,7 +4,7 @@
 
 [![Test](https://github.com/dblock/actions-tunnel/actions/workflows/test.yml/badge.svg)](https://github.com/dblock/actions-tunnel/actions/workflows/test.yml) [![Lint](https://github.com/dblock/actions-tunnel/actions/workflows/lint.yml/badge.svg)](https://github.com/dblock/actions-tunnel/actions/workflows/lint.yml) [![Package](https://github.com/dblock/actions-tunnel/actions/workflows/package.yml/badge.svg)](https://github.com/dblock/actions-tunnel/actions/workflows/package.yml)
 
-Share a few TCP services between the jobs of one GitHub Actions workflow run, with no account, no secrets and TLS.
+Securely share TCP services between the jobs of one GitHub Actions workflow run, with no secrets or account.
 
 GitHub Actions jobs accept no inbound connections, so a database or a cache that one job starts cannot be reached by the others. actions-tunnel puts the service behind a public tunnel and a gate that lets in only the jobs of the same run. The other jobs reach it on a local port, as if it ran on their own runner. Use it to run one database for the shards of a test suite, or to share a service between jobs that run on different systems.
 

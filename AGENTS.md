@@ -2,7 +2,7 @@
 
 Read [CONTRIBUTING](CONTRIBUTING.md) and [DESIGN](DESIGN.md) before changing anything.
 
-actions-tunnel lets the jobs of one GitHub Actions workflow run share a few TCP services through a gated, TLS-encrypted public tunnel, with no account and no secrets. It is a TypeScript package, `actions-tunnel`, and two actions, `host` and `join`, that wrap it. It is not a VPN: no UDP, no IP routing, no DNS names, no access rules, and nothing that outlives a run.
+actions-tunnel lets the jobs of one GitHub Actions workflow run securely share TCP services through a gated, TLS-encrypted public tunnel, with no secrets or account. It is a TypeScript package, `actions-tunnel`, and two actions, `host` and `join`, that wrap it. It is not a VPN: no UDP, no IP routing, no DNS names, no access rules, and nothing that outlives a run.
 
 ## Layout
 

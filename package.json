@@ -1,7 +1,7 @@
 {
   "name": "actions-tunnel",
   "version": "0.1.0",
-  "description": "Share a few TCP services between the jobs of a GitHub Actions workflow run, with no account, no secrets and TLS.",
+  "description": "Securely share TCP services between the jobs of one GitHub Actions workflow run, with no secrets or account.",
   "license": "MIT",
   "repository": {
     "type": "git",
