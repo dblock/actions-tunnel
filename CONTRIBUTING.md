@@ -9,7 +9,7 @@ Install Node.js 24 or later, then run these from the checkout.
 - `npm ci` installs the dependencies from the lockfile.
 - `npm test` runs the unit tests with coverage, which prints per-file line and branch numbers and writes `coverage/lcov.info`.
 - `npm run lint` checks types, code style, formatting, and the Markdown documentation, including title-case headings, one line per paragraph, links, spelling and unreachable pages.
-- `npm run build` compiles the package to `dist` and bundles the actions.
+- `npm run build` compiles the package to `dist` and bundles the actions. `npm run build:actions` only bundles the actions, which is all that the real-action jobs and actionlint need.
 - `npm ci` and `npm install` also compile the package to `dist`, through the `prepare` script, so that another project can depend on a Git commit, such as `github:dblock/actions-tunnel#<sha>`, until a release exists.
 - `npm run package:check` installs the packed archive into an empty consumer and imports it, as the Package workflow and the release do. It uses the archive in `PACKAGE_ARCHIVE`, and packs one when it is unset.
 - `npm run format` fixes what the formatters can.
@@ -52,5 +52,6 @@ The `Benchmarks` workflow runs the quick profile once and writes the table to th
 - Write short, plain sentences in the changelog, comments, documentation and descriptions. Messages and errors are full sentences that end with a period.
 - Say in an AI-assisted commit and pull request that an AI helped, and add the co-author trailer that your tool uses.
 - Continuous integration runs the Test, Lint and Package workflows. Wait for them and fix failures.
+- Keep CI steps to one command each, with the choice of commands in the npm scripts. Jobs that do not use `dist` install with `npm ci --ignore-scripts`, which skips the `prepare` compile, and jobs that run the actions build them with `npm run build:actions`. Every job installs and builds for itself, because a shared build job would sit in front of the slowest worker and cost more than the build.
 
 Releases follow [RELEASING](RELEASING.md) and are automated with npm-package-release, which `test/release.test.ts` exercises with simulated publication and hosting. The release workflow pushes straight to `master`, and the ruleset must allow that, so ordinary development still goes through pull requests even though writers could push directly. Nobody publishes, tags or sets up a trusted publisher without explicit authorization from the maintainer.

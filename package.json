@@ -24,7 +24,8 @@
   },
   "scripts": {
     "prepare": "tsc -p tsconfig.build.json",
-    "build": "tsc -p tsconfig.build.json && node build.mjs",
+    "build": "tsc -p tsconfig.build.json && npm run build:actions",
+    "build:actions": "node build.mjs",
     "test": "vitest run --coverage",
     "bench": "vitest bench --run --no-file-parallelism --reporter=verbose",
     "bench:quick": "BENCH_QUICK=1 vitest bench --run --no-file-parallelism --reporter=verbose",
