@@ -4,3 +4,6 @@ host/dist/
 work/dist/
 coverage/
 *.tgz
+
+# The demo video that docs/media/demo/build.sh makes.
+/docs/media/demo/out/

@@ -1,0 +1,36 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>Caption</title>
+<style>
+  html,
+  body {
+    margin: 0;
+    width: 1280px;
+    height: 60px;
+    background: #14213d;
+    overflow: hidden;
+  }
+  div {
+    width: 1280px;
+    height: 60px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #fff;
+    font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
+  }
+  span {
+    white-space: nowrap;
+  }
+</style>
+<div><span id="caption"></span></div>
+<script>
+  const el = document.getElementById('caption');
+  el.textContent = new URLSearchParams(location.search).get('text') ?? '';
+  let size = 26;
+  el.style.fontSize = `${size}px`;
+  while (el.getBoundingClientRect().width > 1200 && size > 12) {
+    size -= 1;
+    el.style.fontSize = `${size}px`;
+  }
+</script>

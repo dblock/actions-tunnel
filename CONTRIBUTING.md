@@ -14,6 +14,7 @@ Install Node.js 24 or later, then run these from the checkout.
 - `npm run package:check` installs the packed archive into an empty consumer, imports it and runs the installed command with `--help`, as the Package workflow and the release do. It uses the archive in `PACKAGE_ARCHIVE`, and packs one when it is unset.
 - `npm run format` fixes what the formatters can.
 - `npm run logo` draws [`assets/logo.svg`](assets/logo.svg) from [`scripts/logo.ts`](scripts/logo.ts). Run it after changing the script, since a test fails when the two differ.
+- `docs/media/demo/build.sh <run-id>` records the demo video of a real run, as [its README](docs/media/demo/README.md) says.
 
 Before every commit and push:
 

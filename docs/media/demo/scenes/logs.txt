@@ -1,0 +1,1 @@
+Each worker saw the others through one shared service.

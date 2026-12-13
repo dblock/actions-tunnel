@@ -34,3 +34,5 @@ The server must be a standalone `mongod`, and the connection string says `direct
 The scripts read the local port from the environment, and the system from `RUNNER_OS`, so that they run against any server on your machine. Start one worker for each of `Linux`, `macOS` and `Windows`, since a demo passes only when all three have written. For the socket demo, run `node demo/socket/server.mjs 7777`, and then `RUNNER_OS=Linux PORT=7777 node demo/socket/client.mjs` and the same for the other two systems. For Valkey, start a container such as `docker run --rm -p 6379:6379 valkey/valkey:9.2`, and run `RUNNER_OS=Linux PORT=6379 node demo/valkey/check.mjs`. For MongoDB, run `npm ci` in `demo/mongodb`, start `mongo:9.0` on port 27017, and run `demo/mongodb/check.mjs` with the same variables. `demo/services/check.mjs` reads `VALKEY_PORT` and `MONGO_PORT`.
 
 The unit tests of the helpers, the socket service and the RESP client are in `test/demo`. They need no network and no containers.
+
+[Demo Video](media/demo/README.md) says how to record a video of a real run of a demo.

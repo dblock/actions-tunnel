@@ -58,6 +58,7 @@ README is for a first use: what the project does, installation, the smallest wor
 - `npm test` runs the tests with coverage, which it prints. Keep it close to 100% for `src`.
 - `npm run lint` checks types, code style, formatting and the Markdown, including the workflow examples in it.
 - `npm run build` compiles the package to `dist` and bundles the actions, and `npm run build:actions` bundles the actions alone.
+- `docs/media/demo/build.sh <run-id>` records the demo video from a real run of a `Demo` workflow, and `docs/media/demo/README.md` says what it needs. The video is never committed.
 - `npm run package:check` installs the packed archive into an empty consumer, imports it, and runs the installed command with `--help`. Run it when the package or its public entry points change.
 - Run `npm run lint`, `npm test` and `npm run build` before every commit.
 - `npm run bench` and `npm run bench:quick` run the benchmarks in `bench`. Keep them working when `src` changes, and run `npm run bench:quick` after a change to the gate, the passage, the certificate or the endpoint.
