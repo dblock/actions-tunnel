@@ -21,7 +21,7 @@ actions-tunnel lets the jobs of one GitHub Actions workflow run securely share T
   - `test/docs.test.ts` keeps `docs/actions.md` in step with the two `action.yml` files, and `test/docs-examples.test.ts` checks the workflow examples in the Markdown.
 - `bench` holds the benchmarks, which the tests, the coverage and the package leave out, and `benchmarks.yml` runs them on demand.
 - `demo` holds the scripts of the four `Demo` workflows, in plain Node.js ESM:
-  - The demos run the real actions through the public tunnels on every pull request.
+  - The demos run the real actions through the public tunnels, and run only on demand.
   - `demo/mongodb` has its own `package.json` and lockfile, which the root `npm ci` does not install and the package leaves out.
   - `test/demo` tests the helpers.
 - `scripts/logo.ts` draws `assets/logo.svg`, the logo, which is its only source. Run `npm run logo` after changing it, since `test/logo.test.ts` fails when the two differ.
@@ -72,7 +72,7 @@ README is for a first use: what the project does, installation, the smallest wor
   - The tag has the `host/dist`, `work/dist` and `dist` bundles, and `master` never does.
   - Releasing, publishing, tagging, and removing the `pull_request` rule that the release needs, need authorization from the maintainer, as RELEASING says. Ordinary development still goes through pull requests.
 - Update the documentation and the changelog in the pull request that changes behavior. Markdown has one source line per paragraph and title-case headings, and the spelling vocabulary lives in `.spellcheck.txt`, which stays sorted.
-- GitHub Actions workflows are named Test, Lint, Package, Release, Benchmarks and the four `Demo` workflows, and Benchmarks runs only on demand.
+- GitHub Actions workflows are named Test, Lint, Package, Release, Benchmarks and the four `Demo` workflows, and Benchmarks and the demos run only on demand.
 - In workflows, use one `matrix.entry` array of explicit combinations written as inline mappings, such as `- { node: '24' }`, and no `include` or `exclude`.
 - Keep CI simple and the checks whole: every runtime floor, operating system, auth mode and scenario stays.
   - Jobs that do not need `dist` install with `npm ci --ignore-scripts` and bundle the actions with `npm run build:actions`.

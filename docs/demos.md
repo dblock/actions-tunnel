@@ -1,6 +1,6 @@
 # Demos
 
-Four workflows run the `host` and `work` actions of this repository end to end, through the public tunnel, on every pull request and every push to `master`. Their scripts live in [`demo`](../demo). In each demo the host job runs on Linux and shares a service, and three worker jobs, one on Linux, one on macOS and one on Windows, join and use it.
+Four workflows run the `host` and `work` actions of this repository end to end, through the public tunnel. They run only on demand, as [Running the Demos](#running-the-demos) says. Their scripts live in [`demo`](../demo). In each demo the host job runs on Linux and shares a service, and three worker jobs, one on Linux, one on macOS and one on Windows, join and use it.
 
 Each demo proves that the workers share one service, and not only that they can connect. Every worker writes its operating system to the service, and then waits for up to 5 minutes until the service holds the writes of all three workers. It fails with a sentence that names the system that never wrote when they do not arrive, and when the service holds a write that nobody should have made. A worker that reached its own copy of the service, or none, cannot pass. The host asks for three workers, so that its post step keeps the service up until all of them are done.
 
@@ -28,6 +28,10 @@ The server must be a standalone `mongod`, and the connection string says `direct
 ## Services
 
 [`Demo Services`](../.github/workflows/demo-services.yml) shares Valkey and MongoDB with one `host` step, `services: valkey=6379, mongo=27017`, and each worker joins once. [`demo/services/check.mjs`](../demo/services/check.mjs) uses both services at once through the ports in the `ports` output of `work`, and each of them must hold the writes of all three workers.
+
+## Running the Demos
+
+The demos never run on pull requests or pushes. Pick one in the Actions tab of the repository: choose `Demo Socket`, `Demo Valkey`, `Demo MongoDB` or `Demo Services` in the list of workflows, press Run workflow, choose a branch and run it. From a terminal, run one with `gh workflow run "Demo Valkey" --ref <branch>`, or all four with `for demo in Socket Valkey MongoDB Services; do gh workflow run "Demo $demo" --ref <branch>; done`. GitHub lists a workflow only once its file is on the default branch, so a branch can run a demo only after the demo workflows have reached `master`. Watch a run with `gh run watch`.
 
 ## Running a Demo Locally
 

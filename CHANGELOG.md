@@ -24,4 +24,5 @@
 - [#22](https://github.com/dblock/actions-tunnel/pull/22): Added a diagram to the README, and mentioned Pinggy and bored-ci there - [@dblock](https://github.com/dblock).
 - [#23](https://github.com/dblock/actions-tunnel/pull/23): Added a script that records a demo video of a real run - [@dblock](https://github.com/dblock).
 - [#24](https://github.com/dblock/actions-tunnel/pull/24): Shortened the timeouts of the demos, the Test workflow and the actions, so that a late runner does not hold the queue - [@dblock](https://github.com/dblock).
+- [#25](https://github.com/dblock/actions-tunnel/pull/25): Made the demos run only on demand, so that they no longer hold the queue of every pull request - [@dblock](https://github.com/dblock).
 - Your contribution here.

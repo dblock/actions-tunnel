@@ -42,7 +42,7 @@ Tests live in `test` and run with [Vitest](https://vitest.dev).
 
 ## Demos
 
-The `Demo Socket`, `Demo Valkey`, `Demo MongoDB` and `Demo Services` workflows run the `host` and `work` actions of the checkout through the public tunnels, with one worker on each of Linux, macOS and Windows, on every pull request.
+The `Demo Socket`, `Demo Valkey`, `Demo MongoDB` and `Demo Services` workflows run the `host` and `work` actions of the checkout through the public tunnels, with one worker on each of Linux, macOS and Windows. They run only on demand, from the Actions tab or with `gh workflow run "Demo Socket" --ref <branch>`, so run the ones that your change affects and say which in the pull request.
 
 - Their scripts are plain Node.js modules in `demo`, which `npm run lint` checks, and `test/demo` tests their helpers.
 - Each demo fails unless the three workers see each other's writes to the shared service.

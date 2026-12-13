@@ -1,16 +1,16 @@
 name: Demo MongoDB
 
+# Runs only on demand, from the Actions tab or with `gh workflow run "<name>" --ref <branch>`, and never on pushes or
+# pull requests.
 on:
-  push:
-    branches: [master]
-  pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: false
 
 jobs:
   # A standalone mongod runs as a service container of the host job, and the host shares it, with auth key, which needs

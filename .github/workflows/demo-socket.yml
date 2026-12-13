@@ -1,16 +1,16 @@
 name: Demo Socket
 
+# Runs only on demand, from the Actions tab or with `gh workflow run "<name>" --ref <branch>`, and never on pushes or
+# pull requests.
 on:
-  push:
-    branches: [master]
-  pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: false
 
 jobs:
   # The simplest demo: the host runs a tiny TCP service in the background, and shares it as `echo`. Each of the three
