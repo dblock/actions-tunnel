@@ -246,6 +246,31 @@ describe('openGate and openPassage with a certificate', () => {
     await vi.waitFor(() => expect(lines).toEqual([expect.stringMatching(/^Refused a connection: .+\.$/)]));
   });
 
+  it('carry many connections through one passage over TLS, each through the gate again', async () => {
+    const lines: string[] = [];
+    const certificate = await makeCertificate();
+    const opened = await gate(lines, 2_000, endpoint, certificate);
+    const through = await passage(local(opened.port), undefined, [], certificate.cert);
+    for (let count = 0; count < 3; count++) await through.check();
+    const clients = await Promise.all([1, 2, 3].map(() => ServiceClient.open(through)));
+    expect(await Promise.all(clients.map((client, index) => client.ask(`line ${index}`)))).toEqual([
+      'echo: line 0',
+      'echo: line 1',
+      'echo: line 2',
+    ]);
+    clients.forEach((client) => client.close());
+    expect(lines).toEqual([]);
+  });
+
+  it('open a passage whose certificate OpenSSL refuses, and fail each connection with the reason', async () => {
+    const lines: string[] = [];
+    const bad = '-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n';
+    const opened = await gate(lines, 2_000, endpoint, await makeCertificate());
+    const through = await passage(local(opened.port), undefined, [], bad);
+    await expect(through.check()).rejects.toThrow();
+    await expect(through.check()).rejects.toThrow();
+  });
+
   it('refuse a client that does not speak TLS, without a greeting', async () => {
     const lines: string[] = [];
     const opened = await gate(lines, 200, endpoint, await makeCertificate());

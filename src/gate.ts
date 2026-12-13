@@ -1,7 +1,12 @@
 import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
 import { connect, createServer, type AddressInfo, type Server, type Socket } from 'node:net';
-import { connect as connectTls, createServer as createTlsServer } from 'node:tls';
+import {
+  connect as connectTls,
+  createSecureContext,
+  createServer as createTlsServer,
+  type SecureContext,
+} from 'node:tls';
 import type { Certificate } from './certificate.js';
 import { checkScope, checkServiceName, DEFAULT_SCOPE } from './scope.js';
 import type { Endpoint } from './client.js';
@@ -115,8 +120,8 @@ function join(first: Socket, second: Socket, rest: Buffer): void {
 // Opens a socket whose errors close it rather than crash the process, waiting until it connects, and with TLS until the
 // certificate has checked out: only the one given is trusted, whatever name the endpoint has, since the certificate
 // stands for the host and the tunnel's host is not its name.
-async function open(endpoint: Endpoint, sockets: Set<Socket>, trust?: string, identity?: Certificate): Promise<Socket> {
-  if (trust === undefined) {
+async function open(endpoint: Endpoint, sockets: Set<Socket>, context?: SecureContext): Promise<Socket> {
+  if (context === undefined) {
     const socket = track(connect(endpoint.port, endpoint.host), sockets);
     await once(socket, 'connect');
     return socket;
@@ -125,9 +130,7 @@ async function open(endpoint: Endpoint, sockets: Set<Socket>, trust?: string, id
     connectTls({
       host: endpoint.host,
       port: endpoint.port,
-      ca: trust,
-      ...(identity ? { cert: identity.cert, key: identity.key } : {}),
-      minVersion: 'TLSv1.3',
+      secureContext: context,
       checkServerIdentity: () => undefined,
     }),
     sockets,
@@ -136,6 +139,25 @@ async function open(endpoint: Endpoint, sockets: Set<Socket>, trust?: string, id
     throw new Error(`Could not open an encrypted connection to the host: ${reason(error)}.`);
   });
   return socket;
+}
+
+// The TLS settings of a passage, which it makes once for every connection that it carries, since building them parses
+// the certificates and the key each time: only the certificate of the gate is trusted, and the passage shows the one
+// that it is given, if any.
+interface ClientTls {
+  context: SecureContext;
+  // Whether the passage shows a certificate of its own.
+  identified: boolean;
+}
+
+function clientTls(trust: string | undefined, identity: Certificate | undefined): ClientTls | undefined {
+  if (trust === undefined) return undefined;
+  const context = createSecureContext({
+    ca: trust,
+    ...(identity ? { cert: identity.cert, key: identity.key } : {}),
+    minVersion: 'TLSv1.3',
+  });
+  return { context, identified: identity !== undefined };
 }
 
 // Why a TLS connection failed, in words that say what it means: OpenSSL's say little, and differ between versions.
@@ -252,16 +274,16 @@ async function pass(
   timeoutMs: number,
   sockets: Set<Socket>,
   scope: string,
-  trust?: string,
-  identity?: Certificate,
+  getTls: () => ClientTls | undefined,
 ): Promise<Line & { socket: Socket }> {
-  const socket = await open(remote, sockets, trust, identity);
+  const tls = getTls();
+  const socket = await open(remote, sockets, tls?.context);
   try {
     const greeting = await readLine(socket, timeoutMs).catch((error: unknown) => {
       // A gate that checks certificates closes the connection of a client that has none, or the wrong one, before any line.
-      if (trust !== undefined && message(error) === CLOSED) {
+      if (tls !== undefined && message(error) === CLOSED) {
         throw new Error(
-          `The host closed the connection before it greeted this worker, which it does when it does not accept the certificate of this job${identity ? '' : ', which has none'}.`,
+          `The host closed the connection before it greeted this worker, which it does when it does not accept the certificate of this job${tls.identified ? '' : ', which has none'}.`,
         );
       }
       throw error;
@@ -292,11 +314,15 @@ export async function openPassage(
   checkScope(scope);
   checkServiceName(service);
   const sockets = new Set<Socket>();
+  // Made when the first connection needs it, so that settings that OpenSSL refuses fail that connection and not the
+  // passage, and kept for the ones after it, since a passage never changes them.
+  let tls: ClientTls | undefined;
+  const getTls = () => (tls ??= clientTls(trust, identity));
   const server = await listen(
     (local) => {
       // Holds what the client sends until the gate lets the connection through.
       local.pause();
-      pass(remote, service, answer, timeoutMs, sockets, scope, trust, identity)
+      pass(remote, service, answer, timeoutMs, sockets, scope, getTls)
         .then(({ socket, rest }) => {
           if (rest.length > 0) local.write(rest);
           join(socket, local, Buffer.alloc(0));
@@ -314,7 +340,7 @@ export async function openPassage(
     host: '127.0.0.1',
     port: server.port,
     check: async () => {
-      (await pass(remote, service, answer, timeoutMs, sockets, scope, trust, identity)).socket.destroy();
+      (await pass(remote, service, answer, timeoutMs, sockets, scope, getTls)).socket.destroy();
     },
     close: server.close,
   };

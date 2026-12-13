@@ -9,4 +9,5 @@
 - [#7](https://github.com/dblock/actions-tunnel/pull/7): Added release automation with npm-package-release - [@dblock](https://github.com/dblock).
 - [#8](https://github.com/dblock/actions-tunnel/pull/8): Built the package when it is installed from Git - [@dblock](https://github.com/dblock).
 - [#9](https://github.com/dblock/actions-tunnel/pull/9): Added benchmarks - [@dblock](https://github.com/dblock).
+- [#10](https://github.com/dblock/actions-tunnel/pull/10): Improved the handshake over TLS by reusing the TLS settings of a passage - [@dblock](https://github.com/dblock).
 - Your contribution here.
