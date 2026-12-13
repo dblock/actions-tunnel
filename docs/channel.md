@@ -14,7 +14,7 @@ The host hosts a channel in front of named services with `hostChannel`, and publ
 - **`joinChannel`** takes the published endpoint and returns `services`, a local address for each service that it joins, through passages that answer the gate. It joins every service that the host published, or only those in its `services` option, and fails with the services that the host published when it is given another name. Each connection goes through the gate on its own, so a service that fails does not close the others. It fails with the gate's reason when the gate refuses the job.
 - **`discoverChannelEndpoint`** waits for the host to publish its endpoint. When the host fails first, it publishes the error with `publishFailure`, and workers fail at once with a `HostFailedError` rather than wait.
 
-The endpoint is an artifact named `<id>-endpoint-<run attempt>` that holds the tunnel's host and port, how to get through (`oidc`, `key` or `none`), the names of the services, the certificate when the gate speaks TLS, and any strings that the host adds. The names are a non-empty list in `services`. Their ports are the host's own and are never published. [Security](security.md) says what the gate protects.
+The endpoint is an artifact named `<id>-endpoint-<run attempt>` that holds the tunnel's host and port, how to get through (`oidc`, `key` or `none`), the names of the services, the certificate when the gate speaks TLS, the GitHub logins in `allow` when there are any, and any strings that the host adds. The names are a non-empty list in `services`. Their ports are the host's own and are never published. [Security](security.md) says what the gate protects.
 
 A scope names what the channel puts on the wire and in the run's cache. It is `actions-tunnel` unless the host and the workers are given another, so that two products in one run cannot meet each other's keys.
 
@@ -38,6 +38,8 @@ An action wraps them. Its main step calls the start function, its post step call
 The host and the workers of a run must use the same release of actions-tunnel.
 
 The gate's greeting, such as `actions-tunnel-gate 3`, carries the version of the handshake. The version changes when the handshake changes in a way that an older gate or passage cannot follow, such as another order of lines, another form of answer, or a new requirement for TLS. A worker that meets another version or scope fails at its first connection and says which it expected. The handshake is at version 3, the first with named services: the worker's answer line now names the service, which an older passage cannot send. Version 2 was the first with TLS and client certificates.
+
+An answer that starts with `ssh:` is the one kind that `allow` adds, which a gate without `allow` does not know. It does not change the handshake: the lines, their order and the greeting are the same, so older clients and workers go on working with a newer gate, and the version stays at 3. A newer client that signs for a gate without `allow` is refused with that gate's own reason.
 
 The endpoint artifact only grows. Readers ignore strings that they do not know. Removing a field or changing what one means is incompatible, and changes the version of the handshake too. A certificate in the endpoint means that the gate speaks TLS, so a worker that does not know the field fails at the handshake.
 

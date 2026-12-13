@@ -3,6 +3,7 @@ import { ArtifactNotFoundError, DefaultArtifactClient, type ArtifactClient } fro
 import { artifactOf, downloadFile, upload } from './artifacts.js';
 import { message, sleep, type Endpoint } from './client.js';
 import { isServiceName } from './scope.js';
+import { isLogin } from './ssh.js';
 
 // How workers prove that they belong to the run through the host's gate: with OIDC tokens, with the key that
 // the host saves in the Actions cache, or not at all.
@@ -16,6 +17,8 @@ export interface ChannelEndpoint extends Endpoint {
   auth: Auth;
   services: string[];
   cert?: string;
+  // The GitHub logins that may connect from outside the run with an ssh key, when there are any.
+  allow?: string[];
 }
 
 // What the host publishes for the channel: its endpoint, and any other strings that its user adds, which workers
@@ -32,7 +35,7 @@ export class HostFailedError extends Error {}
 
 const CERTIFICATE = /^-----BEGIN CERTIFICATE-----\n[A-Za-z0-9+/=\n]+-----END CERTIFICATE-----\n$/;
 
-const KNOWN = ['host', 'port', 'auth', 'services', 'cert'];
+const KNOWN = ['host', 'port', 'auth', 'services', 'cert', 'allow'];
 
 export function parseChannelEndpoint(text: string): PublishedChannel {
   const value = JSON.parse(text) as Record<string, unknown>;
@@ -44,7 +47,8 @@ export function parseChannelEndpoint(text: string): PublishedChannel {
     !Array.isArray(value.services) ||
     value.services.length === 0 ||
     !value.services.every(isServiceName) ||
-    (value.cert !== undefined && (typeof value.cert !== 'string' || !CERTIFICATE.test(value.cert)))
+    (value.cert !== undefined && (typeof value.cert !== 'string' || !CERTIFICATE.test(value.cert))) ||
+    (value.allow !== undefined && (!Array.isArray(value.allow) || !value.allow.every(isLogin)))
   ) {
     throw new Error(`The endpoint artifact holds no endpoint: ${text}`);
   }
@@ -60,7 +64,11 @@ export function parseChannelEndpoint(text: string): PublishedChannel {
     services: value.services as string[],
     extra,
   };
-  return value.cert === undefined ? published : { ...published, cert: value.cert as string };
+  return {
+    ...published,
+    ...(value.cert === undefined ? {} : { cert: value.cert as string }),
+    ...(value.allow === undefined ? {} : { allow: value.allow as string[] }),
+  };
 }
 
 export async function publishChannelEndpoint(
@@ -71,9 +79,18 @@ export async function publishChannelEndpoint(
   cert: string | undefined,
   extra: Record<string, string> = {},
   artifacts: ArtifactClient = new DefaultArtifactClient(),
+  allow: string[] = [],
 ): Promise<void> {
-  const published = { ...extra, host: endpoint.host, port: endpoint.port, auth, services };
-  await upload(artifactName(name), cert === undefined ? published : { ...published, cert }, artifacts);
+  const published = {
+    ...extra,
+    host: endpoint.host,
+    port: endpoint.port,
+    auth,
+    services,
+    ...(cert === undefined ? {} : { cert }),
+    ...(allow.length === 0 ? {} : { allow }),
+  };
+  await upload(artifactName(name), published, artifacts);
 }
 
 // Tells waiting workers that the host failed, so that they fail at once with its error.

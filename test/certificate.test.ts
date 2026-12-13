@@ -3,10 +3,21 @@ import { createPrivateKey, X509Certificate } from 'node:crypto';
 import type { AddressInfo } from 'node:net';
 import { connect, createServer } from 'node:tls';
 import { afterEach, describe, expect, it } from 'vitest';
-import { makeCertificate } from '../src/certificate.js';
+import { createHash } from 'node:crypto';
+import { certificateFingerprint, makeCertificate } from '../src/certificate.js';
 
 const closers: (() => void)[] = [];
 afterEach(() => closers.splice(0).forEach((close) => close()));
+
+describe('certificateFingerprint', () => {
+  it('is the SHA-256 of the DER form of the certificate, in lower case hexadecimal', async () => {
+    const { cert } = await makeCertificate();
+    const der = Buffer.from(cert.replace(/-----[A-Z ]+-----|\n/g, ''), 'base64');
+    expect(certificateFingerprint(cert)).toBe(createHash('sha256').update(der).digest('hex'));
+    expect(certificateFingerprint(cert)).toMatch(/^[0-9a-f]{64}$/);
+    expect(certificateFingerprint((await makeCertificate()).cert)).not.toBe(certificateFingerprint(cert));
+  });
+});
 
 describe('makeCertificate', () => {
   it('makes a certificate that its own key signed, with a key that matches it', async () => {

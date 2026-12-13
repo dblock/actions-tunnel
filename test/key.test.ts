@@ -140,12 +140,19 @@ describe('secretLines', () => {
 describe('certificateAnswer and certificateVerifier', () => {
   it('accept the answer that says the client has a certificate, and nothing else', async () => {
     const answer = await certificateAnswer('challenge');
-    await expect(certificateVerifier(answer, 'challenge')).resolves.toBeUndefined();
+    const context = { service: 'main', authorized: true };
+    await expect(certificateVerifier(answer, 'challenge', context)).resolves.toBeUndefined();
     for (const wrong of ['', 'password', 'certificate ']) {
-      await expect(certificateVerifier(wrong, 'challenge')).rejects.toThrow(
+      await expect(certificateVerifier(wrong, 'challenge', context)).rejects.toThrow(
         'The client did not answer with the certificate of this run.',
       );
     }
+  });
+
+  it('refuse the answer from a client that did not show the certificate', async () => {
+    await expect(
+      certificateVerifier('certificate', 'challenge', { service: 'main', authorized: false }),
+    ).rejects.toThrow('The client did not show the certificate of this run.');
   });
 });
 

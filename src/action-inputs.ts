@@ -1,4 +1,5 @@
 import { checkServiceName, isServiceName } from './scope.js';
+import { isLogin } from './ssh.js';
 
 // The inputs of the host and join actions, parsed as pure functions so that a bad one fails with a clear sentence
 // before anything starts.
@@ -30,6 +31,22 @@ export function parseServices(value: string): Record<string, number> {
     services[name] = Number(port);
   }
   return services;
+}
+
+// Reads the GitHub logins that may connect from outside the run, in lower case, or none.
+export function parseAllow(value: string): string[] {
+  return [
+    ...new Set(
+      entries(value).map((login) => {
+        if (!isLogin(login)) {
+          throw new Error(
+            `Input allow must list GitHub logins separated by commas or new lines, such as dblock, octocat; "${login}" is not a login.`,
+          );
+        }
+        return login.toLowerCase();
+      }),
+    ),
+  ];
 }
 
 // Reads the name that workers find the host by, which is validated like the name of a service.

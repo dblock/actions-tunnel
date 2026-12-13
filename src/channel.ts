@@ -9,6 +9,7 @@ import { certificateAnswer, certificateVerifier, restoreKey, saveKey, secretLine
 import type { AuthInput } from './inputs.js';
 import { checkScope, checkServiceName, DEFAULT_SCOPE } from './scope.js';
 import { audience, gated, requestToken, runClaims, verifier } from './oidc.js';
+import { cachedKeys, checkLogin, githubKeys, sshVerifier, withSsh, type KeyFetcher } from './ssh.js';
 
 // A private channel between the jobs of a run. The host runs it in front of named services on its own runner, such
 // as a database, and workers join it, to reach those services as if they were local. It is the only way that the
@@ -53,6 +54,11 @@ export interface HostOptions {
   scope?: string;
   // Where the endpoint is published, unless the run's own artifacts.
   artifacts?: ArtifactClient;
+  // GitHub logins whose ssh keys may also connect from outside the run, in addition to the jobs that auth lets in. It
+  // takes TLS, since a signature is tied to the gate's certificate.
+  allow?: string[];
+  // Finds the keys of a login, which is GitHub's list of them unless given another.
+  sshKeys?: KeyFetcher;
 }
 
 export interface HostedChannel {
@@ -83,6 +89,16 @@ export function hostChannel(options: HostOptions): HostedChannel {
       'Workers prove themselves with a certificate when auth is key, which takes TLS, so the host runs nothing rather than send the traffic in the clear; set encrypt to true, or auth to oidc or none.',
     );
   }
+  const allow = [...new Set((options.allow ?? []).map(checkLogin))];
+  if (allow.length > 0 && (auth === 'none' || !encrypt)) {
+    throw new Error(
+      "The allowed logins prove themselves with a signature that is tied to the gate's certificate, which takes TLS, so the host runs nothing rather than send the traffic in the clear; set encrypt to true and auth to auto, oidc or key, or leave allow empty.",
+    );
+  }
+  // Lets in the logins that sign an answer, whatever else the gate asks of the jobs of the run.
+  const ssh =
+    allow.length === 0 ? undefined : sshVerifier({ allow, keys: options.sshKeys ?? cachedKeys(githubKeys()), log });
+  const accepting = (base: Verify): Verify => (ssh === undefined ? base : withSsh(base, ssh));
   // The certificate and key that workers prove themselves with, saved before they hear of the channel.
   const key =
     auth === 'key'
@@ -110,9 +126,17 @@ export function hostChannel(options: HostOptions): HostedChannel {
     const gateOptions = { log, scope, ...(made ? { certificate: made } : {}) };
     const targets = Object.fromEntries(names.map((name) => [name, { host: '127.0.0.1', port: services[name]! }]));
     if (auth === 'oidc') {
-      gate = await openGate(targets, verifier(runClaims(await requestToken(scope)), undefined, scope), gateOptions);
+      gate = await openGate(
+        targets,
+        accepting(verifier(runClaims(await requestToken(scope)), undefined, scope)),
+        gateOptions,
+      );
     } else if (key) {
-      gate = await openGate(targets, certificateVerifier, { ...gateOptions, clients: (await key).cert });
+      gate = await openGate(targets, accepting(certificateVerifier), {
+        ...gateOptions,
+        clients: (await key).cert,
+        optionalClients: ssh !== undefined,
+      });
     } else {
       gate = await openGate(targets, noneVerifier, gateOptions);
     }
@@ -146,7 +170,16 @@ export function hostChannel(options: HostOptions): HostedChannel {
       return reached;
     },
     async publish(extra = {}) {
-      await publishChannelEndpoint(id, await opened, auth, names, (await certificate)?.cert, extra, options.artifacts);
+      await publishChannelEndpoint(
+        id,
+        await opened,
+        auth,
+        names,
+        (await certificate)?.cert,
+        extra,
+        options.artifacts,
+        allow,
+      );
     },
     async close() {
       await Promise.allSettled([opened]);

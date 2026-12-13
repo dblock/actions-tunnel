@@ -2,7 +2,7 @@ import type { ArtifactClient } from '@actions/artifact';
 import * as actionsCache from '@actions/cache';
 import * as core from '@actions/core';
 import { rm } from 'node:fs/promises';
-import { parseName, parseSeconds, parseServices, parseWorkers } from '../action-inputs.js';
+import { parseAllow, parseName, parseSeconds, parseServices, parseWorkers } from '../action-inputs.js';
 import { actionsKeyCache } from '../channel.js';
 import { filesOf, readState, stopDetached, type Files } from '../detached.js';
 import { finishHost, serveHost, startHost } from '../host.js';
@@ -25,6 +25,8 @@ export interface HostSettings {
   encrypt: boolean;
   tunnel: string;
   scope: string;
+  // The GitHub logins that may connect from outside the run.
+  allow: string[];
   // How long the services have to start listening.
   startTimeoutSeconds: number;
 }
@@ -47,6 +49,7 @@ export function readHostInputs(): HostInputs {
     encrypt: parseEncrypt(input('encrypt')),
     tunnel,
     scope: checkScope(input('scope').trim() || DEFAULT_SCOPE),
+    allow: parseAllow(input('allow')),
     startTimeoutSeconds: parseSeconds('start-timeout', input('start-timeout'), 60),
     workers: parseWorkers(input('workers')),
     timeoutSeconds: parseSeconds('timeout', input('timeout'), 3600),
@@ -99,6 +102,7 @@ export async function hostServe(env: NodeJS.ProcessEnv = process.env): Promise<v
     encrypt: settings.encrypt,
     tunnel: parseTunnel(settings.tunnel),
     scope: settings.scope,
+    allow: settings.allow,
     keyCache: actionsKeyCache,
     cacheAvailable: actionsCache.isFeatureAvailable(),
     serviceTimeoutMs: settings.startTimeoutSeconds * 1000,

@@ -66,26 +66,27 @@ describe('audience', () => {
 
 describe('verifier', () => {
   const own = { iss: ISSUER, ...RUN };
+  const context = { service: 'main', authorized: false };
 
   it('accepts a token for the challenge from the same run', async () => {
-    await expect(verifier(own, keys)(await token(audience('abc')), 'abc')).resolves.toBeUndefined();
+    await expect(verifier(own, keys)(await token(audience('abc')), 'abc', context)).resolves.toBeUndefined();
   });
 
   it('rejects a token for another challenge, so that a token seen once cannot be used again', async () => {
-    await expect(verifier(own, keys)(await token(audience('abc')), 'def')).rejects.toThrow(
+    await expect(verifier(own, keys)(await token(audience('abc')), 'def', context)).rejects.toThrow(
       /^The token is not valid: .*"aud".*\.$/,
     );
   });
 
   it('rejects a token for another repository, run or attempt', async () => {
     const verify = verifier(own, keys);
-    await expect(verify(await token(audience('a'), { repository_id: '101' }), 'a')).rejects.toThrow(
+    await expect(verify(await token(audience('a'), { repository_id: '101' }), 'a', context)).rejects.toThrow(
       'The token is for another repository.',
     );
-    await expect(verify(await token(audience('a'), { run_id: '201' }), 'a')).rejects.toThrow(
+    await expect(verify(await token(audience('a'), { run_id: '201' }), 'a', context)).rejects.toThrow(
       'The token is for another run.',
     );
-    await expect(verify(await token(audience('a'), { run_attempt: '2' }), 'a')).rejects.toThrow(
+    await expect(verify(await token(audience('a'), { run_attempt: '2' }), 'a', context)).rejects.toThrow(
       'The token is for another attempt of the run.',
     );
   });
@@ -98,7 +99,7 @@ describe('verifier', () => {
       await token(audience('a'), {}, github, ISSUER, '-1m'),
       'hello',
     ]) {
-      await expect(verify(answer, 'a')).rejects.toThrow(/^The token is not valid: .+\.$/);
+      await expect(verify(answer, 'a', context)).rejects.toThrow(/^The token is not valid: .+\.$/);
     }
   });
 

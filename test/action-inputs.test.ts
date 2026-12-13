@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { parseName, parseSeconds, parseServiceNames, parseServices, parseWorkers } from '../src/action-inputs.js';
+import {
+  parseAllow,
+  parseName,
+  parseSeconds,
+  parseServiceNames,
+  parseServices,
+  parseWorkers,
+} from '../src/action-inputs.js';
 
 describe('parseServices', () => {
   it('reads name=port pairs separated by commas, new lines or both', () => {
@@ -23,6 +30,20 @@ describe('parseServices', () => {
   ])('rejects "%s" with a full sentence', (value, reason) => {
     expect(() => parseServices(value)).toThrow(
       `Input services must list name=port pairs, such as db=5432, cache=6379; ${reason}.`,
+    );
+  });
+});
+
+describe('parseAllow', () => {
+  it('reads GitHub logins separated by commas or new lines, in lower case, once each', () => {
+    expect(parseAllow('')).toEqual([]);
+    expect(parseAllow(' , \n')).toEqual([]);
+    expect(parseAllow('DBlock, octo-cat\nocto-cat,dblock')).toEqual(['dblock', 'octo-cat']);
+  });
+
+  it.each(['a b', '-a', 'a--b', 'a_b', '@dblock', 'a'.repeat(40)])('rejects "%s" with a full sentence', (login) => {
+    expect(() => parseAllow(`dblock, ${login}`)).toThrow(
+      `Input allow must list GitHub logins separated by commas or new lines, such as dblock, octocat; "${login}" is not a login.`,
     );
   });
 });

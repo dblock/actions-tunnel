@@ -22,6 +22,12 @@ The job has no `id-token: write` permission, which `auth: auto` needs outside pu
 
 The cache did not take the key, for example because its quota is used up. Retry, or use `auth: oidc` in runs that can get a token.
 
+### Allowed Logins Take TLS
+
+> The allowed logins prove themselves with a signature that is tied to the gate's certificate, which takes TLS, so the host runs nothing rather than send the traffic in the clear; set encrypt to true and auth to auto, oidc or key, or leave allow empty.
+
+`allow` and `encrypt: false` do not go together, and neither do `allow` and `auth: none`, which has no gate. Remove `encrypt: false`, or leave `allow` empty.
+
 ### Encryption Is Off With a Key
 
 > Workers prove themselves with a certificate when auth is key, which takes TLS, so the host runs nothing rather than send the traffic in the clear; set encrypt to true, or auth to oidc or none.
@@ -70,7 +76,9 @@ The detached process failed or hung. The log that the step prints above the mess
 
 > The scope of a channel must be lower case words joined by hyphens, not "X".
 
-A bad input fails the step before anything starts, and the message says what it expects. Service names and `name` are lower case letters and digits joined by hyphens, ports are 1 to 65535, and `workers` and the timeouts are whole numbers of at least 1.
+> Input allow must list GitHub logins separated by commas or new lines, such as dblock, octocat; "a b" is not a login.
+
+A bad input fails the step before anything starts, and the message says what it expects. Service names and `name` are lower case letters and digits joined by hyphens, `allow` takes GitHub logins, ports are 1 to 65535, and `workers` and the timeouts are whole numbers of at least 1.
 
 ### Fewer Workers Than Expected
 
@@ -114,6 +122,12 @@ The gate did not accept the job, and gives the reason:
 - `The token is not valid: ...`: the token has expired or has another issuer.
 - `The host has no service "x"; its services are ...`: the service name is wrong.
 - `Could not reach the service: ...`: the service on the host stopped.
+
+### The Signed Answer Is Not Accepted
+
+> The host refused the connection: The ssh answer is not accepted.
+
+The gate gives this one reason for every ssh answer that it refuses, so that a stranger learns nothing. The host's log says which it was, in a line that starts with `Refused an ssh answer:`: the login is not in `allow`, GitHub lists no `ssh-ed25519` key for it, the signing key is not one of them, the signature is for another challenge, service or certificate, or GitHub did not answer in time. Only `ssh-ed25519` keys work in this version.
 
 ### The Job Cannot Get a Token
 

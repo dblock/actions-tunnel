@@ -97,6 +97,29 @@ describe('the host entries', () => {
     ]);
   });
 
+  it('lets the logins in allow connect with their ssh keys, and publishes them', async () => {
+    const host = job('host', { services: `db=${db.port}`, auth: 'key', allow: 'DBlock, octocat' });
+    await host.main();
+    expect(host.failures).toEqual([]);
+    const published = JSON.parse([...actions.artifacts.artifacts.get('tunnel-endpoint-1')!.files.values()][0]!) as {
+      allow: string[];
+      auth: string;
+    };
+    expect(published).toMatchObject({ auth: 'key', allow: ['dblock', 'octocat'] });
+    await host.post();
+  });
+
+  it('fails the step when allow does not go with TLS, and on a login that is not one', async () => {
+    const plain = job('host', { services: `db=${db.port}`, auth: 'none', allow: 'dblock' });
+    await plain.main();
+    expect(plain.failures).toEqual([expect.stringContaining('which takes TLS, so the host runs nothing')]);
+    const bad = job('host', { services: `db=${db.port}`, auth: 'none', allow: 'a b' });
+    await bad.main();
+    expect(bad.failures).toEqual([
+      'Input allow must list GitHub logins separated by commas or new lines, such as dblock, octocat; "a b" is not a login.',
+    ]);
+  });
+
   it('stops after the timeout when fewer workers than expected are done, and says so', async () => {
     const host = job('host', { services: `db=${db.port}`, auth: 'none', workers: '2', timeout: '1' });
     await host.main();

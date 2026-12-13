@@ -1,9 +1,9 @@
 import { X509Certificate } from 'node:crypto';
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { AddressInfo } from 'node:net';
-import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import * as actionsCache from '@actions/cache';
 import {
   actionsKeyCache,
@@ -21,6 +21,8 @@ import { MemoryCache } from './helpers/memory-cache.js';
 import { BANNER, ServiceClient, startService } from './helpers/service.js';
 import { openPassage } from '../src/gate.js';
 import { audience, requestToken } from '../src/oidc.js';
+import { sshAnswer } from '../src/ssh-answer.js';
+import { hasOpenSsh, keysOf, makeKey, SKIPPED, temporaryDirectory, type TestKey } from './helpers/ssh.js';
 
 vi.mock('@actions/cache', () => ({ restoreCache: vi.fn(async () => 'key'), saveCache: vi.fn(async () => 7) }));
 
@@ -404,6 +406,140 @@ describe('hostChannel and joinChannel with OIDC', () => {
     await expect(joinedBy(hosted)).rejects.toThrow('The token is for another run.');
   });
 });
+
+describe('hostChannel with allowed logins', () => {
+  const RUN = { repository_id: '100', run_id: '200', run_attempt: '1' };
+  const dir = temporaryDirectory();
+  afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+  // The people that GitHub knows: alice and bob have keys, which the test makes with ssh-keygen where it is installed.
+  let alice: TestKey;
+  let bob: TestKey;
+  let mallory: TestKey;
+  beforeAll(() => {
+    if (!hasOpenSsh) return;
+    alice = makeKey(dir, 'alice');
+    bob = makeKey(dir, 'bob');
+    mallory = makeKey(dir, 'mallory');
+  });
+
+  // Connects from outside the run, as a laptop does: it has the endpoint and the certificate, and no key of the run.
+  async function laptop(hosted: ReturnType<typeof host>, login: string, key: TestKey, name = 'db') {
+    const published = await discover('main', hosted.artifacts);
+    const passage = await openPassage(
+      published,
+      name,
+      sshAnswer({ login, service: name, cert: published.cert!, file: key.file }),
+      { trust: published.cert!, timeoutMs: 2_000 },
+    );
+    closers.push(() => passage.close());
+    return passage;
+  }
+
+  describe.skipIf(!hasOpenSsh)(`with ssh-keygen (${SKIPPED})`, () => {
+    const keys = () => keysOf({ alice: [alice], bob: [bob], mallory: [mallory] });
+
+    it('lets an allowed login in from outside the run, beside the key of the run, and tells the others nothing', async () => {
+      const hosted = host({ allow: ['Alice', 'bob', 'alice'], sshKeys: keys() });
+      await hosted.channel.publish();
+      const published = await discover('main', hosted.artifacts);
+      expect(published.allow).toEqual(['alice', 'bob']);
+      expect(published.auth).toBe('key');
+
+      const { joined } = await joinedBy(hosted);
+      await expect(exchange(hosted.channel, joined)).resolves.toEqual(both);
+
+      for (const [login, key, name] of [
+        ['alice', alice, 'db'],
+        ['bob', bob, 'cache'],
+      ] as const) {
+        const passage = await laptop(hosted, login, key, name);
+        const connection = await ServiceClient.open(passage, 5_000, banners[name]);
+        try {
+          expect(await connection.ask('from-laptop')).toBe('echo: from-laptop');
+        } finally {
+          connection.close();
+        }
+      }
+      // Secrets of the run are not in what was published, and the allowed logins are.
+      expect(JSON.stringify(published)).not.toContain('PRIVATE');
+    });
+
+    it('refuses a login that is not allowed, a key that is not its own, and the key of the run without a certificate', async () => {
+      const hosted = host({ allow: ['alice'], sshKeys: keys() });
+      await hosted.channel.publish();
+      const refusal = 'The host refused the connection: The ssh answer is not accepted.';
+      // Whatever service the stranger names, it hears the same.
+      for (const name of ['db', 'queue']) {
+        await expect((await laptop(hosted, 'mallory', mallory, name)).check()).rejects.toThrow(refusal);
+        await expect((await laptop(hosted, 'alice', mallory, name)).check()).rejects.toThrow(refusal);
+      }
+      const published = await discover('main', hosted.artifacts);
+      const claim = await openPassage(published, 'db', certificateAnswerOf, {
+        trust: published.cert!,
+        timeoutMs: 2_000,
+      });
+      closers.push(() => claim.close());
+      await expect(claim.check()).rejects.toThrow(
+        'The host refused the connection: The client did not show the certificate of this run.',
+      );
+      expect(hosted.logs.filter((line) => line.startsWith('Refused an ssh answer: '))).toHaveLength(4);
+    });
+
+    it('asks GitHub for the keys of a login once a minute, by default', async () => {
+      const fetched: string[] = [];
+      vi.stubGlobal('fetch', async (url: string) => {
+        fetched.push(url);
+        return new Response(`${alice.line}\n`, { status: 200 });
+      });
+      closers.push(() => vi.unstubAllGlobals());
+      const hosted = host({ allow: ['alice'] });
+      await hosted.channel.publish();
+      await (await laptop(hosted, 'alice', alice)).check();
+      await (await laptop(hosted, 'alice', alice)).check();
+      expect(fetched).toEqual(['https://github.com/alice.keys']);
+    });
+
+    it('works beside OIDC tokens, which jobs of the run still use', async () => {
+      const server = await issuer(() => RUN);
+      vi.stubEnv(
+        'ACTIONS_ID_TOKEN_REQUEST_URL',
+        `http://127.0.0.1:${(server.address() as AddressInfo).port}/token?v=1`,
+      );
+      vi.stubEnv('ACTIONS_ID_TOKEN_REQUEST_TOKEN', 'runtime');
+      closers.push(() => vi.unstubAllEnvs());
+      const hosted = host({ auth: 'oidc', allow: ['alice'], sshKeys: keys(), env: process.env });
+      await hosted.channel.publish();
+      expect(hosted.channel).toMatchObject({ auth: 'oidc', encrypted: true });
+      const { joined } = await joinedBy(hosted);
+      await expect(exchange(hosted.channel, joined)).resolves.toEqual(both);
+      await (await laptop(hosted, 'alice', alice)).check();
+      await expect((await laptop(hosted, 'bob', bob)).check()).rejects.toThrow('The ssh answer is not accepted.');
+    });
+  });
+
+  it('takes TLS and a gate, so it runs nothing with encrypt false or auth none', () => {
+    const { tunnel } = host();
+    const reason =
+      "The allowed logins prove themselves with a signature that is tied to the gate's certificate, which takes TLS, so the host runs nothing rather than send the traffic in the clear; set encrypt to true and auth to auto, oidc or key, or leave allow empty.";
+    vi.stubEnv('ACTIONS_ID_TOKEN_REQUEST_URL', 'http://127.0.0.1:1/token?v=1');
+    vi.stubEnv('ACTIONS_ID_TOKEN_REQUEST_TOKEN', 'runtime');
+    closers.push(() => vi.unstubAllEnvs());
+    expect(() => host({ allow: ['alice'], encrypt: false, auth: 'oidc', env: process.env })).toThrow(reason);
+    expect(() => host({ allow: ['alice'], auth: 'none' })).toThrow(reason);
+    expect(tunnel.opened).toEqual([]);
+  });
+
+  it('rejects a login that is not one, and publishes no allow list when it is empty', async () => {
+    expect(() => host({ allow: ['a b'] })).toThrow('"a b" is not a GitHub login');
+    const hosted = host({ allow: [] });
+    await hosted.channel.publish();
+    const published = await discover('main', hosted.artifacts);
+    expect(published.allow).toBeUndefined();
+  });
+});
+
+const certificateAnswerOf = async () => 'certificate';
 
 describe('actionsKeyCache', () => {
   it('saves and restores through the Actions cache, for every system', async () => {

@@ -1,5 +1,5 @@
 import 'reflect-metadata';
-import { KeyObject, randomBytes, webcrypto } from 'node:crypto';
+import { createHash, KeyObject, randomBytes, webcrypto, X509Certificate } from 'node:crypto';
 import * as x509 from '@peculiar/x509';
 import { DEFAULT_SCOPE } from './scope.js';
 
@@ -21,6 +21,11 @@ const LIFETIME_MS = 2 * 24 * 60 * 60 * 1000;
 const BACKDATE_MS = 60 * 60 * 1000;
 
 x509.cryptoProvider.set(webcrypto as Crypto);
+
+// The SHA-256 fingerprint of a certificate, in lower case hexadecimal, as the gate and an ssh signature name it.
+export function certificateFingerprint(pem: string): string {
+  return createHash('sha256').update(new X509Certificate(pem).raw).digest('hex');
+}
 
 // Makes a certificate and its key: an Ed25519 key pair, and an X.509 certificate that it signed itself. The certificate
 // has no extensions, which a certificate that is trusted by name does not need.

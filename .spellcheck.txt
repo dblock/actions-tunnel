@@ -9,10 +9,12 @@ esbuild
 ESM
 js
 lifecycle
+octocat
 OIDC
 oidc
 Pinggy
 pinggy
+SSHSIG
 tailnet
 Tailscale
 tinybench

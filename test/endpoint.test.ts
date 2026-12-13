@@ -55,6 +55,44 @@ describe('the channel endpoint', () => {
     });
   });
 
+  it('carries the logins that may connect from outside the run, and nothing else about them', async () => {
+    const artifacts = new MemoryArtifacts();
+    await publishChannelEndpoint(
+      'laptop',
+      { host: 'h', port: 2 },
+      'oidc',
+      ['a'],
+      undefined,
+      { purpose: 'demo' },
+      artifacts.client(),
+      ['dblock', 'octo-cat'],
+    );
+    const found = await discoverChannelEndpoint(
+      'laptop',
+      1_000,
+      10,
+      () => undefined,
+      parseChannelEndpoint,
+      artifacts.client(),
+    );
+    expect(found).toEqual({
+      host: 'h',
+      port: 2,
+      auth: 'oidc',
+      services: ['a'],
+      allow: ['dblock', 'octo-cat'],
+      extra: { purpose: 'demo' },
+    });
+  });
+
+  it('rejects an allow list that is not a list of logins', () => {
+    for (const allow of ['dblock', [1], ['a b'], [['a']]]) {
+      expect(() =>
+        parseChannelEndpoint(JSON.stringify({ host: 'h', port: 1, auth: 'none', services: ['a'], allow })),
+      ).toThrow('The endpoint artifact holds no endpoint');
+    }
+  });
+
   it('keeps the fields of the channel out of what its user adds, and ignores what is not a string', () => {
     const text = JSON.stringify({
       host: 'h',

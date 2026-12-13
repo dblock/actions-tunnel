@@ -62,6 +62,7 @@ describe('the host action', () => {
       encrypt: true,
       tunnel: 'pinggy',
       scope: 'actions-tunnel',
+      allow: [],
       startTimeoutSeconds: 60,
       workers: undefined,
       timeoutSeconds: 3600,
@@ -73,6 +74,7 @@ describe('the host action', () => {
       encrypt: 'false',
       tunnel: 'bore://bore.example.com',
       scope: 'other',
+      allow: 'DBlock, octocat',
       'start-timeout': '5',
     });
     expect(readHostInputs()).toMatchObject({
@@ -81,6 +83,7 @@ describe('the host action', () => {
       encrypt: false,
       tunnel: 'bore://bore.example.com',
       scope: 'other',
+      allow: ['dblock', 'octocat'],
       startTimeoutSeconds: 5,
       workers: 2,
       timeoutSeconds: 1,

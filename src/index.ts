@@ -14,11 +14,15 @@ export {
 export type { Auth, ChannelEndpoint } from './endpoint.js';
 export { finishHost, serveHost, startHost } from './host.js';
 export type { FinishHostOptions, ServeHostOptions, StartHostOptions } from './host.js';
+export { parseAllow } from './action-inputs.js';
 export { parseAuth, parseEncrypt } from './inputs.js';
 export type { AuthInput } from './inputs.js';
 export { finishJoin, serveJoin, startJoin } from './join.js';
 export type { FinishJoinOptions, ServeJoinOptions, StartJoinOptions } from './join.js';
 export type { KeyCache } from './key.js';
 export { checkScope, DEFAULT_SCOPE } from './scope.js';
+export { sshAnswer } from './ssh-answer.js';
+export type { SshAnswerOptions } from './ssh-answer.js';
+export type { KeyFetcher } from './ssh.js';
 export { parseTunnel, TUNNELS } from './tunnels/index.js';
 export type { Tunnel, TunnelKind, TunnelSpec } from './tunnels/index.js';

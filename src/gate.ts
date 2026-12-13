@@ -6,8 +6,9 @@ import {
   createSecureContext,
   createServer as createTlsServer,
   type SecureContext,
+  type TLSSocket,
 } from 'node:tls';
-import type { Certificate } from './certificate.js';
+import { certificateFingerprint, type Certificate } from './certificate.js';
 import { checkScope, checkServiceName, DEFAULT_SCOPE } from './scope.js';
 import type { Endpoint } from './client.js';
 import { message } from './client.js';
@@ -28,8 +29,17 @@ const CLOSED = 'The connection closed during the handshake.';
 const greetingOf = (scope: string) => `${scope}-gate ${VERSION}`;
 const MAX_LINE = 16 * 1024;
 
+// What a verifier knows about the connection besides the answer: the service that the client asked for, the fingerprint
+// of the certificate that the gate spoke TLS with, and whether the client showed the client certificate that the gate
+// trusts, which is false when the gate asks for none.
+export interface VerifyContext {
+  service: string;
+  fingerprint?: string | undefined;
+  authorized: boolean;
+}
+
 // Checks an answer to a challenge, throwing an error that says why it is refused.
-export type Verify = (answer: string, challenge: string) => Promise<void>;
+export type Verify = (answer: string, challenge: string, context: VerifyContext) => Promise<void>;
 // Answers a challenge.
 export type Answer = (challenge: string) => Promise<string>;
 
@@ -42,11 +52,14 @@ export interface GateOptions {
   // The only client certificate, in PEM, that the gate lets through the TLS handshake. Without it, any client may go on
   // to the handshake of lines. It needs a certificate to speak TLS with.
   clients?: string;
+  // Whether a client that shows no certificate, or another, may go on to the handshake of lines, where an answer that
+  // needs the client certificate is refused. It lets in the people who prove themselves by other means. It needs clients.
+  optionalClients?: boolean;
   // The first word of the greeting, which the passage must have too.
   scope?: string;
 }
 
-export interface PassageOptions extends Omit<GateOptions, 'certificate' | 'clients'> {
+export interface PassageOptions extends Omit<GateOptions, 'certificate' | 'clients' | 'optionalClients'> {
   // The only certificate, in PEM, that the passage trusts the gate to present. Without it, the passage speaks the
   // plain protocol.
   trust?: string;
@@ -180,6 +193,8 @@ interface Listening {
   certificate?: Certificate | undefined;
   // The only client certificate that the TLS handshake lets through.
   clients?: string | undefined;
+  // Whether a client without that certificate goes on to the handshake of lines.
+  optionalClients?: boolean | undefined;
   // How long a client has to finish the TLS handshake, which it need not do before it sends its first line.
   timeoutMs: number;
   // Called with a client that fails the TLS handshake, which no connection then follows.
@@ -189,7 +204,7 @@ interface Listening {
 async function listen(
   handle: (socket: Socket) => void,
   sockets: Set<Socket>,
-  { certificate, clients, timeoutMs, refused }: Listening,
+  { certificate, clients, optionalClients, timeoutMs, refused }: Listening,
 ): Promise<{ port: number; close(): void }> {
   const connection = (socket: Socket) => handle(track(socket, sockets));
   const server: Server = certificate
@@ -199,7 +214,7 @@ async function listen(
           key: certificate.key,
           minVersion: 'TLSv1.3',
           handshakeTimeout: timeoutMs,
-          ...(clients === undefined ? {} : { requestCert: true, rejectUnauthorized: true, ca: clients }),
+          ...(clients === undefined ? {} : { requestCert: true, rejectUnauthorized: !optionalClients, ca: clients }),
         },
         connection,
       ).on('tlsClientError', (error, socket) => {
@@ -226,12 +241,20 @@ export async function openGate(
   verify: Verify,
   options: GateOptions = {},
 ): Promise<Gate> {
-  const { timeoutMs = 10_000, log = () => undefined, certificate, clients, scope = DEFAULT_SCOPE } = options;
+  const {
+    timeoutMs = 10_000,
+    log = () => undefined,
+    certificate,
+    clients,
+    optionalClients,
+    scope = DEFAULT_SCOPE,
+  } = options;
   if (clients !== undefined && !certificate)
     throw new Error('A gate that checks the certificates of clients must speak TLS.');
   const names = Object.keys(targets).map(checkServiceName);
   if (names.length === 0) throw new Error('A gate needs at least one service.');
   const greeting = greetingOf(checkScope(scope));
+  const fingerprint = certificate ? certificateFingerprint(certificate.cert) : undefined;
   const sockets = new Set<Socket>();
   const refused = (error: Error) => log(`Refused a connection: ${reason(error)}.`);
   return listen(
@@ -245,7 +268,11 @@ export async function openGate(
             throw new Error('The answer must be the name of a service and an answer, with a space between.');
           const name = line.slice(0, space);
           // The answer comes first, so that a client that fails it learns nothing about the services.
-          await verify(line.slice(space + 1), challenge);
+          await verify(line.slice(space + 1), challenge, {
+            service: name,
+            fingerprint,
+            authorized: (client as TLSSocket).authorized === true,
+          });
           const target = Object.hasOwn(targets, name) ? targets[name] : undefined;
           if (target === undefined) {
             throw new Error(`The host has no service "${name}"; its services are ${names.join(', ')}.`);
@@ -262,7 +289,7 @@ export async function openGate(
         });
     },
     sockets,
-    { certificate, clients, timeoutMs, refused },
+    { certificate, clients, optionalClients, timeoutMs, refused },
   );
 }
 

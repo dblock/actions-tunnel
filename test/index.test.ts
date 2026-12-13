@@ -15,6 +15,7 @@ describe('the entry point', () => {
       'finishJoin',
       'hostChannel',
       'joinChannel',
+      'parseAllow',
       'parseAuth',
       'parseChannelEndpoint',
       'parseEncrypt',
@@ -24,6 +25,7 @@ describe('the entry point', () => {
       'publishFailure',
       'serveHost',
       'serveJoin',
+      'sshAnswer',
       'startHost',
       'startJoin',
     ]);

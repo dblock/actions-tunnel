@@ -7,6 +7,7 @@ actions-tunnel does not protect a run from itself, and it cannot stop the tunnel
 - **A run's own jobs are trusted.** Every job of the run can use the service, including jobs that run code from a pull request. The author of a pull request can change what its checks do, as in any workflow, so review a pull request before you trust its checks.
 - **The tunnel can cut the connection.** Whoever runs the tunnel server can drop or delay traffic, so a run can fail or take longer. It sees that the run exists and how much traffic it carries, but not what the traffic holds, and it cannot change it.
 - **A runner without the Actions cache has no gate in pull requests from forks.** The host warns there, and the service is open and not encrypted. See [Pull Requests From Forks](#pull-requests-from-forks).
+- **`allow` lets outsiders in by name.** The GitHub logins that `allow` lists can reach the services from outside the run with an ssh key, so the services are only as safe as those people and their keys. Leave `allow` empty unless you want that. See [People Outside the Run](#people-outside-the-run).
 - **`auth: none` turns off both the gate and the encryption,** and `encrypt: false` turns off the encryption alone, which `auth: key` does not allow.
 
 The rest of this page says how that works and how to change it.
@@ -19,6 +20,8 @@ So the host puts a gate in front of the service. The gate lets a connection thro
 
 - **An OIDC token.** GitHub signs a token for the job that names its repository, run and attempt. This is the strongest proof, and actions-tunnel uses it wherever jobs can get a token.
 - **A key in the Actions cache.** Pull requests from forks get no tokens. There, the host makes a client certificate and a private key for the run and saves them where only that pull request's jobs can read them.
+
+- **An ssh key from GitHub.** With `allow`, a person outside the run, such as someone on a laptop, proves that they are an allowed GitHub login with one of their ssh keys. This is in addition to the two ways above. See [People Outside the Run](#people-outside-the-run).
 
 ## Encryption
 
@@ -77,6 +80,19 @@ The host fails when the cache does not take the key. It does not fall back to an
 
 Some runners have no Actions cache, as on some GitHub Enterprise Server instances. In a pull request from a fork, `auto` then has no way to gate the service. It warns and leaves the service open. Set `auth` to `oidc` to fail there instead.
 
+## People Outside the Run
+
+A person has no OIDC token and no key from the run's cache, but they have an ssh key on GitHub. The `allow` option of the host lists GitHub logins, such as `allow: dblock, octocat`, and the gate then accepts one more kind of answer from them, in addition to whatever `auth` asks of the jobs of the run. No secret leaves their machine:
+
+- **They sign, and never send a key.** The client runs `ssh-keygen -Y sign`, which can ask `ssh-agent` or a hardware token to sign, so the private key stays where it is.
+- **The signature is for one connection.** The signed message holds the gate's challenge, the name of the service and the SHA-256 fingerprint of the gate's certificate, in the namespace `actions-tunnel`. A signature cannot be used for another connection, another service, another gate, or for anything else that the key signs, such as a commit.
+- **The gate checks it against GitHub.** It reads the signature in Node.js, with no `ssh-keygen` on the runner, and accepts it only when the signing key is one of the keys that `https://github.com/<login>.keys` lists for an allowed login. It asks GitHub when a client connects, waits at most five seconds, and remembers the keys of a login for a minute.
+- **A login that is not allowed, a login without keys and a bad signature get the same refusal,** `The ssh answer is not accepted.`, before the gate looks for the service, so a stranger learns nothing about who is allowed or what the host shares. The host's log says why.
+- **It takes TLS.** The signature names the gate's certificate, so `allow` fails with `encrypt: false`, and with `auth: none`, which has no gate. With `auth: key`, the gate lets a client without the run's client certificate go on to the handshake of lines, where only a signature from an allowed login, and not the answer of the key, is accepted.
+- **Only `ssh-ed25519` keys count in this version.** Other keys on a login are ignored, and a login that has none cannot connect. Hardware keys of the type `sk-ssh-ed25519@openssh.com` are not supported yet, since this project cannot test their signatures.
+
+The people on the list can use every service of the run, so list only people who may. Their access lasts as long as the keys on GitHub do: a key that they remove stops working within a minute.
+
 ## The Key Elsewhere
 
 With `auth: key`, every run uses the key, and jobs need no `id-token: write` permission.
@@ -94,6 +110,8 @@ The gate speaks [TLS](#encryption) first. Then, for each connection, it sends a 
 - **With `auth: none`,** there is nothing to check, and the job answers `none`. The gate still reads the service's name, to route the connection.
 
 The gate checks the answer first, and only then looks for the service. When the answer is right and the service exists, the gate replies `ok` and carries the connection to that service unchanged. When the service does not exist, it replies `refused` with a sentence that names the service and lists the ones that the host has, and closes the connection. When the answer is wrong, it replies `refused` with the reason and closes the connection, whatever name the client gave, so a client that fails the proof learns nothing about the services. The worker fails with the reason that it is given.
+
+- **With an ssh key,** the person answers `ssh:<login>:<signature>`, a single token, where the signature is the base64 of the binary SSHSIG that `ssh-keygen -Y sign` makes. The gate sees it as one more kind of answer, so it works beside every `auth` that has a gate. [People Outside the Run](#people-outside-the-run) says what is signed and checked.
 
 A token works for one challenge alone, and the tunnel only carries it inside TLS, so someone on its path cannot see it to use it again.
 

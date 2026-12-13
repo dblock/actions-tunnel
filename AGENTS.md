@@ -8,7 +8,7 @@ actions-tunnel lets the jobs of one GitHub Actions workflow run share a few TCP 
 
 - `src` holds the code, and `src/index.ts` is the public entry point of the package:
   - `channel.ts` has `hostChannel` and `joinChannel`, and `gate.ts` the gate and the passage.
-  - `certificate.ts`, `key.ts` and `oidc.ts` are how jobs prove themselves.
+  - `certificate.ts`, `key.ts` and `oidc.ts` are how jobs prove themselves, and `ssh.ts` and `ssh-answer.ts` how a person outside the run does, with an ssh key from GitHub.
   - `endpoint.ts` and `artifacts.ts` hold the published endpoint, and `tunnels` the tunnel kinds.
   - `detached.ts`, `host.ts` and `join.ts` hold the lifecycle of a channel that outlives its step.
   - `action-inputs.ts` parses the inputs of the actions, and `src/actions` holds what each action's steps do.
@@ -46,6 +46,7 @@ README is for a first use: what the project does, installation, the smallest wor
 - The gate admits only the jobs of the same run. A change to the handshake that an older gate or passage cannot follow raises the version in the gate's greeting and says so in the documentation.
 - The actions never print the key, a token or the certificate's private key, and hide each line of one with `core.setSecret`. The detached process writes its output to a file that the steps print, with secrets hidden.
 - The post step of `host` is where the host waits for its workers, and the post step of `join` leaves the marker that the host counts, even when the worker failed. Keep `action.yml` and `docs/actions.md` in step, which a test checks.
+- An ssh answer is checked before the gate looks for the service, and every refusal of one says the same to the client. It is signed in the namespace `actions-tunnel`, over the challenge, the service and the fingerprint of the gate's certificate, so a signature is good for one connection only. The gate verifies it in Node.js and never needs `ssh-keygen`.
 - The library holds no code that belongs to a user of it, such as a queue.
 - Dependencies are the latest stable releases, pinned exactly in `package.json`, and the types follow the oldest supported Node.js. A lower version needs a documented compatibility reason.
 

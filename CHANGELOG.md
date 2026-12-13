@@ -15,4 +15,5 @@
 - [#13](https://github.com/dblock/actions-tunnel/pull/13): Built the actions once in CI jobs that do not need the compiled package - [@dblock](https://github.com/dblock).
 - [#14](https://github.com/dblock/actions-tunnel/pull/14): Added demos for a socket, Valkey, MongoDB and two services - [@dblock](https://github.com/dblock).
 - [#15](https://github.com/dblock/actions-tunnel/pull/15): Reviewed the documentation for end users - [@dblock](https://github.com/dblock).
+- [#16](https://github.com/dblock/actions-tunnel/pull/16): Added the allow input, which lets GitHub logins connect from outside the run with an ssh key - [@dblock](https://github.com/dblock).
 - Your contribution here.
