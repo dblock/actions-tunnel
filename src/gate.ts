@@ -3,20 +3,21 @@ import { once } from 'node:events';
 import { connect, createServer, type AddressInfo, type Server, type Socket } from 'node:net';
 import { connect as connectTls, createServer as createTlsServer } from 'node:tls';
 import type { Certificate } from './certificate.js';
-import { checkScope, DEFAULT_SCOPE } from './scope.js';
+import { checkScope, checkServiceName, DEFAULT_SCOPE } from './scope.js';
 import type { Endpoint } from './client.js';
 import { message } from './client.js';
 
 // Anyone who learns the tunnel's address can open a connection through it, so the host puts a gate in front of
-// the service. The gate sends a line with a new challenge, reads one line in answer, and passes the connection on to the
-// service only when the answer proves that it comes from a job in the same run. Workers connect to a passage on their
-// own runner, which answers the challenge and then carries the service's protocol unchanged.
+// the services. The gate sends a line with a new challenge, reads one line in answer, which names the service that the
+// client wants and holds its answer, and passes the connection on to that service only when the answer proves that it
+// comes from a job in the same run. Workers connect to a passage on their own runner, which answers the challenge and
+// then carries the service's protocol unchanged.
 //
 // The tunnel is not private: whoever runs it can read and change what passes. So the gate can speak TLS, with the
 // certificate that the host made for the run, and the passage then trusts that certificate and no other. The
 // handshake and the service's protocol both go inside it, and the tunnel only carries bytes that it cannot read or change.
 // The greeting names the protocol and its version, which changes when the handshake changes incompatibly.
-const VERSION = 2;
+const VERSION = 3;
 
 const CLOSED = 'The connection closed during the handshake.';
 const greetingOf = (scope: string) => `${scope}-gate ${VERSION}`;
@@ -197,11 +198,17 @@ async function listen(
   };
 }
 
-// Opens the gate on a local port, in front of the service at target.
-export async function openGate(target: Endpoint, verify: Verify, options: GateOptions = {}): Promise<Gate> {
+// Opens the gate on a local port, in front of the services at targets, which are named.
+export async function openGate(
+  targets: Record<string, Endpoint>,
+  verify: Verify,
+  options: GateOptions = {},
+): Promise<Gate> {
   const { timeoutMs = 10_000, log = () => undefined, certificate, clients, scope = DEFAULT_SCOPE } = options;
   if (clients !== undefined && !certificate)
     throw new Error('A gate that checks the certificates of clients must speak TLS.');
+  const names = Object.keys(targets).map(checkServiceName);
+  if (names.length === 0) throw new Error('A gate needs at least one service.');
   const greeting = greetingOf(checkScope(scope));
   const sockets = new Set<Socket>();
   const refused = (error: Error) => log(`Refused a connection: ${reason(error)}.`);
@@ -211,7 +218,16 @@ export async function openGate(target: Endpoint, verify: Verify, options: GateOp
       client.write(`${greeting} ${challenge}\n`);
       readLine(client, timeoutMs)
         .then(async ({ line, rest }) => {
-          await verify(line, challenge);
+          const space = line.indexOf(' ');
+          if (space < 0)
+            throw new Error('The answer must be the name of a service and an answer, with a space between.');
+          const name = line.slice(0, space);
+          // The answer comes first, so that a client that fails it learns nothing about the services.
+          await verify(line.slice(space + 1), challenge);
+          const target = Object.hasOwn(targets, name) ? targets[name] : undefined;
+          if (target === undefined) {
+            throw new Error(`The host has no service "${name}"; its services are ${names.join(', ')}.`);
+          }
           const service = await open(target, sockets).catch((error: unknown) => {
             throw new Error(`Could not reach the service: ${message(error)}.`);
           });
@@ -231,6 +247,7 @@ export async function openGate(target: Endpoint, verify: Verify, options: GateOp
 // Passes the gate at remote, returning the open socket and any bytes that followed the gate's reply.
 async function pass(
   remote: Endpoint,
+  service: string,
   answer: Answer,
   timeoutMs: number,
   sockets: Set<Socket>,
@@ -253,7 +270,7 @@ async function pass(
     if (!greeting.line.startsWith(`${expected} `)) {
       throw new Error(`The host did not greet this worker as a gate of ${scope} version ${VERSION} does.`);
     }
-    socket.write(`${await answer(greeting.line.slice(expected.length + 1))}\n`);
+    socket.write(`${service} ${await answer(greeting.line.slice(expected.length + 1))}\n`);
     const reply = await readLine(socket, timeoutMs, greeting.rest);
     if (reply.line.startsWith('refused ')) throw new Error(`The host refused the connection: ${reply.line.slice(8)}`);
     if (reply.line !== 'ok') throw new Error(`The host replied with "${reply.line}" to the handshake.`);
@@ -264,16 +281,22 @@ async function pass(
   }
 }
 
-// Opens a passage on a local port that carries each connection through the gate at remote.
-export async function openPassage(remote: Endpoint, answer: Answer, options: PassageOptions = {}): Promise<Passage> {
+// Opens a passage on a local port that carries each connection through the gate at remote, to the service of that name.
+export async function openPassage(
+  remote: Endpoint,
+  service: string,
+  answer: Answer,
+  options: PassageOptions = {},
+): Promise<Passage> {
   const { timeoutMs = 10_000, log = () => undefined, trust, identity, scope = DEFAULT_SCOPE } = options;
   checkScope(scope);
+  checkServiceName(service);
   const sockets = new Set<Socket>();
   const server = await listen(
     (local) => {
       // Holds what the client sends until the gate lets the connection through.
       local.pause();
-      pass(remote, answer, timeoutMs, sockets, scope, trust, identity)
+      pass(remote, service, answer, timeoutMs, sockets, scope, trust, identity)
         .then(({ socket, rest }) => {
           if (rest.length > 0) local.write(rest);
           join(socket, local, Buffer.alloc(0));
@@ -291,7 +314,7 @@ export async function openPassage(remote: Endpoint, answer: Answer, options: Pas
     host: '127.0.0.1',
     port: server.port,
     check: async () => {
-      (await pass(remote, answer, timeoutMs, sockets, scope, trust, identity)).socket.destroy();
+      (await pass(remote, service, answer, timeoutMs, sockets, scope, trust, identity)).socket.destroy();
     },
     close: server.close,
   };

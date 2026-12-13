@@ -20,13 +20,18 @@ import { discoverChannelEndpoint, parseChannelEndpoint } from '../src/endpoint.j
 import type { TunnelKind } from '../src/tunnels/index.js';
 import { MemoryArtifacts } from './helpers/artifacts.js';
 import { MemoryCache } from './helpers/memory-cache.js';
-import { ServiceClient, startService } from './helpers/service.js';
+import { BANNER, ServiceClient, startService } from './helpers/service.js';
+import { openPassage } from '../src/gate.js';
+import { audience, requestToken } from '../src/oidc.js';
 
 vi.mock('@actions/cache', () => ({ restoreCache: vi.fn(async () => 'key'), saveCache: vi.fn(async () => 7) }));
 
+// Two services that tell themselves apart by their banners.
 const service = await startService();
-const endpoint = service.endpoint;
-afterAll(() => service.close());
+const second = await startService('second ready');
+const services = { db: service.port, cache: second.port };
+const banners: Record<string, string> = { db: BANNER, cache: 'second ready' };
+afterAll(() => Promise.all([service.close(), second.close()]));
 
 // Finds what the host published in its artifacts.
 function discover(id: string, artifacts: MemoryArtifacts) {
@@ -68,7 +73,7 @@ function host(extra: Partial<HostOptions> = {}) {
     auth: 'key',
     encrypt: true,
     tunnel: { kind, server: 'localhost' },
-    port: endpoint.port,
+    services,
     keyCache: cache,
     cacheAvailable: true,
     log: (line) => logs.push(line),
@@ -99,17 +104,28 @@ async function joinedBy(hosted: ReturnType<typeof host>, id = 'main', scope?: st
   return { joined, published, hidden };
 }
 
-// Talks to the service from the host's side of the channel, and from a worker's.
-async function exchange(hosted: HostedChannel, joined: JoinedChannel): Promise<string[]> {
-  const fromHost = await ServiceClient.open(await hosted.reach(), 5_000);
-  const fromWorker = await ServiceClient.open(joined.endpoint, 5_000);
-  try {
-    return [await fromHost.ask('from-host'), await fromWorker.ask('from-worker')];
-  } finally {
-    fromHost.close();
-    fromWorker.close();
+// Talks to each service from the host's side of the channel, and from a worker's, and reads the banner that tells which
+// service answered.
+async function exchange(hosted: HostedChannel, joined: JoinedChannel): Promise<Record<string, string[]>> {
+  const reached = await hosted.reach();
+  const answers: Record<string, string[]> = {};
+  for (const name of Object.keys(joined.services)) {
+    const fromHost = await ServiceClient.open(reached[name]!, 5_000, banners[name]);
+    const fromWorker = await ServiceClient.open(joined.services[name]!, 5_000, banners[name]);
+    try {
+      answers[name] = [await fromHost.ask('from-host'), await fromWorker.ask('from-worker')];
+    } finally {
+      fromHost.close();
+      fromWorker.close();
+    }
   }
+  return answers;
 }
+
+const both = {
+  db: ['echo: from-host', 'echo: from-worker'],
+  cache: ['echo: from-host', 'echo: from-worker'],
+};
 
 describe('hostChannel and joinChannel', () => {
   it('carry a service from the host to a worker through a gate that the cache key opens, with TLS', async () => {
@@ -118,11 +134,19 @@ describe('hostChannel and joinChannel', () => {
     await hosted.channel.publish({ purpose: 'demo' });
     const { joined, published, hidden } = await joinedBy(hosted);
 
-    expect(published).toMatchObject({ extra: { purpose: 'demo' }, auth: 'key', host: '127.0.0.1' });
-    expect(published.port).not.toBe(endpoint.port);
+    expect(published).toMatchObject({
+      extra: { purpose: 'demo' },
+      auth: 'key',
+      host: '127.0.0.1',
+      services: ['db', 'cache'],
+    });
+    // The ports of the services stay on the host.
+    expect(JSON.stringify(published)).not.toContain(String(service.port));
+    expect(published.port).not.toBe(service.port);
     expect(published.cert).toMatch(/^-----BEGIN CERTIFICATE-----/);
-    expect(joined.endpoint.port).not.toBe(published.port);
-    await expect(exchange(hosted.channel, joined)).resolves.toEqual(['echo: from-host', 'echo: from-worker']);
+    expect(Object.keys(joined.services)).toEqual(['db', 'cache']);
+    expect(joined.services.db!.port).not.toBe(joined.services.cache!.port);
+    await expect(exchange(hosted.channel, joined)).resolves.toEqual(both);
 
     // The private key stays out of the logs of both sides, line by line, and out of what is published.
     expect(hosted.hidden.length).toBeGreaterThan(0);
@@ -140,7 +164,7 @@ describe('hostChannel and joinChannel', () => {
     const hosted = host({ scope: 'cache' });
     await hosted.channel.publish({ purpose: 'demo' });
     const { joined, published } = await joinedBy(hosted, 'main', 'cache');
-    await expect(exchange(hosted.channel, joined)).resolves.toEqual(['echo: from-host', 'echo: from-worker']);
+    await expect(exchange(hosted.channel, joined)).resolves.toEqual(both);
     expect([...hosted.cache.entries.keys()]).toEqual([expect.stringMatching(/^cache-key-main:/)]);
     expect(published.cert).toMatch(/^-----BEGIN CERTIFICATE-----/);
     expect(new X509Certificate(published.cert!).subject).toBe('CN=cache');
@@ -170,18 +194,87 @@ describe('hostChannel and joinChannel', () => {
     expect(tunnel.opened).toEqual([]);
   });
 
-  it('puts nothing in front of the service with auth none, and joining returns the public address', async () => {
-    const hosted = host({ auth: 'none' });
+  it.each([true, false])('routes by name without proof or TLS with auth none and encrypt %s', async (encrypt) => {
+    const hosted = host({ auth: 'none', encrypt });
     expect(hosted.channel).toMatchObject({ auth: 'none', encrypted: false });
     expect(hosted.warnings).toEqual([]);
     await hosted.channel.publish({ purpose: 'demo' });
     const { joined, published } = await joinedBy(hosted);
-    expect(published).toMatchObject({ auth: 'none', port: endpoint.port });
+    expect(published).toMatchObject({ auth: 'none', services: ['db', 'cache'] });
+    expect(published.port).not.toBe(service.port);
     expect(published.cert).toBeUndefined();
-    expect(joined.endpoint).toEqual(published);
-    expect(await hosted.channel.reach()).toMatchObject({ host: '127.0.0.1', port: endpoint.port });
-    await expect(exchange(hosted.channel, joined)).resolves.toEqual(['echo: from-host', 'echo: from-worker']);
+    await expect(exchange(hosted.channel, joined)).resolves.toEqual(both);
     expect(() => joined.close()).not.toThrow();
+  });
+
+  it('joins a subset of the services, and starts no listener for the others', async () => {
+    const hosted = host();
+    await hosted.channel.publish();
+    const published = await discover('main', hosted.artifacts);
+    const elsewhere = workspace();
+    const joined = await joinChannel(published, {
+      id: 'main',
+      keyCache: hosted.cache.in(elsewhere),
+      log: () => undefined,
+      hide: () => undefined,
+      workspace: elsewhere,
+      services: ['cache', 'cache'],
+    });
+    closers.push(() => joined.close());
+    expect(Object.keys(joined.services)).toEqual(['cache']);
+    const client = await ServiceClient.open(joined.services.cache!, 5_000, 'second ready');
+    expect(await client.ask('x')).toBe('echo: x');
+    client.close();
+  });
+
+  it('fails to join a service that the host did not publish, and names the ones that it did', async () => {
+    const hosted = host();
+    await hosted.channel.publish();
+    const published = await discover('main', hosted.artifacts);
+    const join = (names: string[]) =>
+      joinChannel(published, {
+        id: 'main',
+        keyCache: hosted.cache,
+        log: () => undefined,
+        hide: () => undefined,
+        services: names,
+      });
+    await expect(join(['db', 'queue'])).rejects.toThrow(
+      'The host publishes no service "queue"; its services are db, cache.',
+    );
+    await expect(join([])).rejects.toThrow('A worker must join at least one service.');
+  });
+
+  it('needs at least one service, with names that are lower case letters, digits and hyphens', () => {
+    const { tunnel } = host();
+    expect(() => host({ services: {} })).toThrow('A channel needs at least one service.');
+    expect(() => host({ services: { 'Web Server': 80 } })).toThrow(
+      'The name of a service must be lower case letters and digits joined by hyphens, not "Web Server".',
+    );
+    expect(() => host({ services: { 'a--b': 80 } })).toThrow('not "a--b"');
+    expect(tunnel.opened).toEqual([]);
+  });
+
+  it('keeps the services apart when one of them fails', async () => {
+    const short = await startService('short ready');
+    const hosted = host({ services: { db: service.port, short: short.port } });
+    await hosted.channel.publish();
+    const { joined } = await joinedBy(hosted);
+    await short.close();
+    await expect(ServiceClient.open(joined.services.short!, 2_000, 'short ready')).rejects.toThrow();
+    const client = await ServiceClient.open(joined.services.db!, 5_000);
+    expect(await client.ask('still here')).toBe('echo: still here');
+    client.close();
+  });
+
+  it('names the service that does not answer when the host checks its own tunnel', async () => {
+    const gone = await startService();
+    const { port } = gone;
+    await gone.close();
+    const hosted = host({ services: { db: service.port, gone: port } });
+    await expect(hosted.channel.reach()).rejects.toThrow(
+      /^The service "gone" did not answer through the tunnel: The host refused the connection: Could not reach the service: .+\.$/,
+    );
   });
 
   it('fails at once when the run cannot be gated as auth asks, before it opens anything', () => {
@@ -192,7 +285,7 @@ describe('hostChannel and joinChannel', () => {
         auth: 'key',
         encrypt: true,
         tunnel: { kind, server: 'localhost' },
-        port: endpoint.port,
+        services,
         keyCache: new MemoryCache(workspace()),
         cacheAvailable: false,
         log: () => undefined,
@@ -285,12 +378,12 @@ async function issuer(run: () => Record<string, string>): Promise<Server> {
 describe('hostChannel and joinChannel with OIDC', () => {
   const RUN = { repository_id: '100', run_id: '200', run_attempt: '1' };
 
-  async function oidc(run: () => Record<string, string>) {
+  async function oidc(run: () => Record<string, string>, encrypt = true) {
     const server = await issuer(run);
     vi.stubEnv('ACTIONS_ID_TOKEN_REQUEST_URL', `http://127.0.0.1:${(server.address() as AddressInfo).port}/token?v=1`);
     vi.stubEnv('ACTIONS_ID_TOKEN_REQUEST_TOKEN', 'runtime');
     closers.push(() => vi.unstubAllEnvs());
-    const hosted = host({ auth: 'oidc', env: process.env });
+    const hosted = host({ auth: 'oidc', encrypt, env: process.env });
     await hosted.channel.publish({ purpose: 'demo' });
     return hosted;
   }
@@ -301,8 +394,33 @@ describe('hostChannel and joinChannel with OIDC', () => {
     const { joined, published } = await joinedBy(hosted);
     expect(published).toMatchObject({ auth: 'oidc' });
     expect(published.cert).toMatch(/^-----BEGIN CERTIFICATE-----/);
-    await expect(exchange(hosted.channel, joined)).resolves.toEqual(['echo: from-host', 'echo: from-worker']);
+    await expect(exchange(hosted.channel, joined)).resolves.toEqual(both);
     expect(hosted.hidden).toEqual([]);
+  });
+
+  it('also carries the services without TLS when encrypt is false', async () => {
+    const hosted = await oidc(() => RUN, false);
+    expect(hosted.channel).toMatchObject({ auth: 'oidc', encrypted: false });
+    expect(hosted.warnings).toEqual(["The service's traffic is not encrypted, since encrypt is false."]);
+    const { joined, published } = await joinedBy(hosted);
+    expect(published.cert).toBeUndefined();
+    await expect(exchange(hosted.channel, joined)).resolves.toEqual(both);
+  });
+
+  it('tells a job that fails the proof nothing about the services, whichever it names', async () => {
+    let run = RUN as Record<string, string>;
+    const hosted = await oidc(() => run);
+    const published = await discover('main', hosted.artifacts);
+    await hosted.channel.opened;
+    run = { ...RUN, run_id: '201' };
+    for (const name of ['db', 'queue']) {
+      const passage = await openPassage(published, name, (challenge) => requestToken(audience(challenge)), {
+        trust: published.cert!,
+      });
+      closers.push(() => passage.close());
+      const error = await passage.check().catch((caught: Error) => caught);
+      expect((error as Error).message).toBe('The host refused the connection: The token is for another run.');
+    }
   });
 
   it('refuses a job that has a token for another run, and says why', async () => {

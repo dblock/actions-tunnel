@@ -21,12 +21,20 @@ describe('the channel endpoint', () => {
       'cache',
       { host: 'bore.pub', port: 41234 },
       'key',
+      ['db', 'cache'],
       undefined,
       { purpose: 'demo', note: 'hello' },
       artifacts.client(),
     );
     const published = JSON.parse([...artifacts.artifacts.get('cache-endpoint-1')!.files.values()][0]!) as object;
-    expect(published).toEqual({ purpose: 'demo', note: 'hello', host: 'bore.pub', port: 41234, auth: 'key' });
+    expect(published).toEqual({
+      purpose: 'demo',
+      note: 'hello',
+      host: 'bore.pub',
+      port: 41234,
+      auth: 'key',
+      services: ['db', 'cache'],
+    });
 
     const found = await discoverChannelEndpoint(
       'cache',
@@ -36,17 +44,45 @@ describe('the channel endpoint', () => {
       parseChannelEndpoint,
       artifacts.client(),
     );
-    expect(found).toEqual({ host: 'bore.pub', port: 41234, auth: 'key', extra: { purpose: 'demo', note: 'hello' } });
+    expect(found).toEqual({
+      host: 'bore.pub',
+      port: 41234,
+      auth: 'key',
+      services: ['db', 'cache'],
+      extra: { purpose: 'demo', note: 'hello' },
+    });
   });
 
   it('keeps the fields of the channel out of what its user adds, and ignores what is not a string', () => {
-    const text = JSON.stringify({ host: 'h', port: 1, auth: 'none', purpose: 'demo', count: 3, nested: { a: 'b' } });
-    expect(parseChannelEndpoint(text)).toEqual({ host: 'h', port: 1, auth: 'none', extra: { purpose: 'demo' } });
+    const text = JSON.stringify({
+      host: 'h',
+      port: 1,
+      auth: 'none',
+      services: ['a'],
+      purpose: 'demo',
+      count: 3,
+      nested: { a: 'b' },
+    });
+    expect(parseChannelEndpoint(text)).toEqual({
+      host: 'h',
+      port: 1,
+      auth: 'none',
+      services: ['a'],
+      extra: { purpose: 'demo' },
+    });
   });
 
   it('holds nothing that belongs to a user of the library: it publishes and finds an endpoint with no extra at all', async () => {
     const artifacts = new MemoryArtifacts();
-    await publishChannelEndpoint('bare', { host: 'h', port: 2 }, 'oidc', undefined, undefined, artifacts.client());
+    await publishChannelEndpoint(
+      'bare',
+      { host: 'h', port: 2 },
+      'oidc',
+      ['a'],
+      undefined,
+      undefined,
+      artifacts.client(),
+    );
     const found = await discoverChannelEndpoint(
       'bare',
       1_000,
@@ -55,12 +91,12 @@ describe('the channel endpoint', () => {
       parseChannelEndpoint,
       artifacts.client(),
     );
-    expect(found).toEqual({ host: 'h', port: 2, auth: 'oidc', extra: {} });
+    expect(found).toEqual({ host: 'h', port: 2, auth: 'oidc', services: ['a'], extra: {} });
   });
 
   it('lets its user reject what it finds, and keeps looking only for an artifact that is not there yet', async () => {
     const artifacts = new MemoryArtifacts();
-    await publishChannelEndpoint('picky', { host: 'h', port: 2 }, 'none', undefined, {}, artifacts.client());
+    await publishChannelEndpoint('picky', { host: 'h', port: 2 }, 'none', ['a'], undefined, {}, artifacts.client());
     const lines: string[] = [];
     const parse = (text: string) => {
       const value = parseChannelEndpoint(text);
@@ -81,13 +117,18 @@ describe('the channel endpoint', () => {
     ).rejects.toThrow(HostFailedError);
   });
 
-  it('rejects an endpoint that holds no address, an unknown way in, or a certificate that is not one', () => {
+  it('rejects an endpoint that holds no address, an unknown way in, no services, or a certificate that is not one', () => {
     for (const value of [
-      { port: 1, auth: 'none' },
-      { host: 'h', port: '1', auth: 'none' },
-      { host: 'h', port: 1, auth: 'password' },
-      { host: 'h', port: 1, auth: 'key', cert: 'not a certificate' },
-      { host: 'h', port: 1, auth: 'key', cert: 7 },
+      { port: 1, auth: 'none', services: ['a'] },
+      { host: 'h', port: 1, auth: 'none' },
+      { host: 'h', port: 1, auth: 'none', services: [] },
+      { host: 'h', port: 1, auth: 'none', services: 'a' },
+      { host: 'h', port: 1, auth: 'none', services: ['A'] },
+      { host: 'h', port: 1, auth: 'none', services: ['a', 7] },
+      { host: 'h', port: '1', services: ['a'], auth: 'none' },
+      { host: 'h', port: 1, services: ['a'], auth: 'password' },
+      { host: 'h', port: 1, services: ['a'], auth: 'key', cert: 'not a certificate' },
+      { host: 'h', port: 1, services: ['a'], auth: 'key', cert: 7 },
     ]) {
       expect(() => parseChannelEndpoint(JSON.stringify(value))).toThrow(
         /^The endpoint artifact holds no endpoint: \{.*\}$/,

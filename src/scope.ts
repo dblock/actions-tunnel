@@ -11,3 +11,16 @@ export function checkScope(scope: string): string {
   }
   return scope;
 }
+
+// A service name is lower case letters and digits, with single hyphens between them. It goes on one line of the
+// handshake and in the endpoint, so it holds no space.
+export function isServiceName(name: unknown): name is string {
+  return typeof name === 'string' && /^[a-z0-9]+(-[a-z0-9]+)*$/.test(name);
+}
+
+export function checkServiceName(name: string): string {
+  if (!isServiceName(name)) {
+    throw new Error(`The name of a service must be lower case letters and digits joined by hyphens, not "${name}".`);
+  }
+  return name;
+}

@@ -156,7 +156,7 @@ describe('a gate with a client certificate', () => {
   async function opened() {
     const server = await makeCertificate();
     const client = await makeCertificate(new Date(), 'actions-tunnel-worker');
-    const gate = await openGate(endpoint, certificateVerifier, {
+    const gate = await openGate({ main: endpoint }, certificateVerifier, {
       timeoutMs: 2_000,
       certificate: server,
       clients: client.cert,
@@ -167,7 +167,7 @@ describe('a gate with a client certificate', () => {
 
   it('lets a worker with the certificate through to the service', async () => {
     const { server, client, remote } = await opened();
-    const passage = await openPassage(remote, certificateAnswer, {
+    const passage = await openPassage(remote, 'main', certificateAnswer, {
       timeoutMs: 2_000,
       trust: server.cert,
       identity: client,
@@ -184,7 +184,7 @@ describe('a gate with a client certificate', () => {
 
   it('has to speak TLS to check certificates', async () => {
     const { cert } = await makeCertificate();
-    await expect(openGate(endpoint, certificateVerifier, { clients: cert })).rejects.toThrow(
+    await expect(openGate({ main: endpoint }, certificateVerifier, { clients: cert })).rejects.toThrow(
       'A gate that checks the certificates of clients must speak TLS.',
     );
   });
@@ -198,7 +198,7 @@ describe('a gate with a client certificate', () => {
       [undefined, ', which has none'],
       [stranger, ''],
     ] as const) {
-      const outsider = await openPassage(remote, certificateAnswer, {
+      const outsider = await openPassage(remote, 'main', certificateAnswer, {
         timeoutMs: 2_000,
         trust: server.cert,
         ...(identity ? { identity } : {}),

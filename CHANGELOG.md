@@ -3,4 +3,5 @@
 ## 0.1.0 (Next)
 
 - [#2](https://github.com/dblock/actions-tunnel/pull/2): Extracted the channel and the tunnels from bored-ci - [@dblock](https://github.com/dblock).
+- [#4](https://github.com/dblock/actions-tunnel/pull/4): Served several named services behind one gate, which raises the handshake version to 3 - [@dblock](https://github.com/dblock).
 - Your contribution here.

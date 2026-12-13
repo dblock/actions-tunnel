@@ -4,7 +4,7 @@ import type { Endpoint } from '../../src/client.js';
 
 export const BANNER = 'service ready';
 
-// A tiny TCP service that the tests put behind a gate: it says `service ready` when a client connects, and answers each
+// A tiny TCP service that the tests put behind a gate: it says its banner, `service ready` unless given another, when a client connects, and answers each
 // line with the same line prefixed by `echo: `.
 export interface Service {
   endpoint: Endpoint;
@@ -14,7 +14,7 @@ export interface Service {
   close(): Promise<void>;
 }
 
-export async function startService(): Promise<Service> {
+export async function startService(banner = BANNER): Promise<Service> {
   const sockets = new Set<Socket>();
   let accepted = 0;
   const server: Server = createServer((socket) => {
@@ -22,7 +22,7 @@ export async function startService(): Promise<Service> {
     sockets.add(socket);
     socket.on('close', () => sockets.delete(socket));
     socket.on('error', () => undefined);
-    socket.write(`${BANNER}\n`);
+    socket.write(`${banner}\n`);
     let buffer = '';
     socket.on('data', (chunk) => {
       buffer += chunk.toString();
@@ -72,12 +72,12 @@ export class ServiceClient {
   }
 
   // Opens a connection and reads the banner, which is how a test knows that the service answers through the gate.
-  static async open(endpoint: Endpoint, timeoutMs = 5_000): Promise<ServiceClient> {
+  static async open(endpoint: Endpoint, timeoutMs = 5_000, expected = BANNER): Promise<ServiceClient> {
     const socket = connect(endpoint.port, endpoint.host);
     await once(socket, 'connect');
     const client = new ServiceClient(socket);
     const banner = await client.read(timeoutMs);
-    if (banner !== BANNER) throw new Error(`Expected the service banner, got "${banner}".`);
+    if (banner !== expected) throw new Error(`Expected the service banner "${expected}", got "${banner}".`);
     return client;
   }
 

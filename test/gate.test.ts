@@ -8,7 +8,8 @@ import { ServiceClient, startService } from './helpers/service.js';
 
 const service = await startService();
 const endpoint = service.endpoint;
-afterAll(() => service.close());
+const other = await startService('other ready');
+afterAll(() => Promise.all([service.close(), other.close()]));
 
 const closers: (() => void)[] = [];
 afterEach(() => closers.splice(0).forEach((close) => close()));
@@ -29,7 +30,7 @@ async function gate(
 ): Promise<Gate> {
   return track(
     await openGate(
-      target,
+      { main: target },
       async (answer, challenge) => {
         if (answer !== `answer-${challenge}`) throw new Error('Wrong answer.');
       },
@@ -45,7 +46,7 @@ async function passage(
   trust?: string,
 ) {
   return track(
-    await openPassage(remote, async (challenge) => answer(challenge), {
+    await openPassage(remote, 'main', async (challenge) => answer(challenge), {
       timeoutMs: 2_000,
       log: (line) => lines.push(line),
       ...(trust === undefined ? {} : { trust }),
@@ -128,8 +129,8 @@ describe('openGate and openPassage', () => {
 
   it('refuse a client that speaks the protocol of the service without answering', async () => {
     const opened = await gate();
-    const received = await raw(opened.port, 'ping\n');
-    expect(received).toMatch(/^actions-tunnel-gate 2 [0-9a-f]{32}\nrefused Wrong answer\.\n$/);
+    const received = await raw(opened.port, 'main ping\n');
+    expect(received).toMatch(/^actions-tunnel-gate 3 [0-9a-f]{32}\nrefused Wrong answer\.\n$/);
   });
 
   it('refuse a client that does not answer in time or sends too much', async () => {
@@ -152,9 +153,9 @@ describe('openGate and openPassage', () => {
   it('fail against something that is not a gate', async () => {
     const other = await impostor('hello\n');
     await expect((await passage(local((other.address() as AddressInfo).port))).check()).rejects.toThrow(
-      'The host did not greet this worker as a gate of actions-tunnel version 2 does.',
+      'The host did not greet this worker as a gate of actions-tunnel version 3 does.',
     );
-    const odd = await impostor('actions-tunnel-gate 2 abc\nmaybe\n');
+    const odd = await impostor('actions-tunnel-gate 3 abc\nmaybe\n');
     await expect((await passage(local((odd.address() as AddressInfo).port))).check()).rejects.toThrow(
       'The host replied with "maybe" to the handshake.',
     );
@@ -171,17 +172,17 @@ describe('openGate and openPassage', () => {
     socket.on('data', (chunk: Buffer) => (received += chunk.toString()));
     await once(socket, 'data');
     const challenge = received.trim().split(' ')[2];
-    socket.write(`answer-${challenge}\nping\n`);
+    socket.write(`main answer-${challenge}\nping\n`);
     await vi.waitFor(() => expect(received).toMatch(/\nok\nservice ready\necho: ping\n$/));
     socket.destroy();
 
-    const early = await impostor('actions-tunnel-gate 2 abc\nok\nearly\n');
+    const early = await impostor('actions-tunnel-gate 3 abc\nok\nearly\n');
     const through = await passage(local((early.address() as AddressInfo).port));
     expect(await raw(through.port)).toBe('early\n');
   });
 
   it('fail when the gate closes before replying', async () => {
-    const closing = await impostor('actions-tunnel-gate 2 abc\n');
+    const closing = await impostor('actions-tunnel-gate 3 abc\n');
     await expect((await passage(local((closing.address() as AddressInfo).port))).check()).rejects.toThrow(
       'The connection closed during the handshake.',
     );
@@ -189,13 +190,13 @@ describe('openGate and openPassage', () => {
 
   it('work without options', async () => {
     const opened = track(
-      await openGate(endpoint, async (answer) => {
+      await openGate({ main: endpoint }, async (answer) => {
         if (answer === 'no') throw new Error('No.');
       }),
     );
-    await track(await openPassage(local(opened.port), async () => 'yes')).check();
-    expect(await raw(opened.port, 'no\n')).toMatch(/refused No\.\n$/);
-    const refused = track(await openPassage(local(opened.port), async () => 'no'));
+    await track(await openPassage(local(opened.port), 'main', async () => 'yes')).check();
+    expect(await raw(opened.port, 'main no\n')).toMatch(/refused No\.\n$/);
+    const refused = track(await openPassage(local(opened.port), 'main', async () => 'no'));
     expect(await raw(refused.port)).toBe('');
   });
 
@@ -227,7 +228,7 @@ describe('openGate and openPassage with a certificate', () => {
   it('carry the protocol of the service so that the tunnel cannot read it', async () => {
     const plain = await carried();
     expect(plain).toContain('private-task-name');
-    expect(plain).toContain('actions-tunnel-gate 2');
+    expect(plain).toContain('actions-tunnel-gate 3');
 
     const private_ = await carried(await makeCertificate());
     expect(private_.length).toBeGreaterThan(0);
@@ -272,7 +273,7 @@ describe('openGate and openPassage with a scope', () => {
   async function scoped(gateScope?: string, passageScope?: string) {
     const opened = await track(
       await openGate(
-        endpoint,
+        { main: endpoint },
         async (answer, challenge) => {
           if (answer !== `answer-${challenge}`) throw new Error('Wrong answer.');
         },
@@ -280,7 +281,7 @@ describe('openGate and openPassage with a scope', () => {
       ),
     );
     return track(
-      await openPassage(local(opened.port), async (challenge) => `answer-${challenge}`, {
+      await openPassage(local(opened.port), 'main', async (challenge) => `answer-${challenge}`, {
         timeoutMs: 2_000,
         ...(passageScope ? { scope: passageScope } : {}),
       }),
@@ -288,24 +289,92 @@ describe('openGate and openPassage with a scope', () => {
   }
 
   it('greets with the scope, and a passage with the same scope gets through', async () => {
-    const opened = await track(await openGate(endpoint, async () => undefined, { timeoutMs: 2_000, scope: 'cache' }));
-    expect(await raw(opened.port, '')).toMatch(/^cache-gate 2 [0-9a-f]{32}\n/);
+    const opened = await track(
+      await openGate({ main: endpoint }, async () => undefined, { timeoutMs: 2_000, scope: 'cache' }),
+    );
+    expect(await raw(opened.port, '')).toMatch(/^cache-gate 3 [0-9a-f]{32}\n/);
     await expect((await scoped('cache', 'cache')).check()).resolves.toBeUndefined();
   });
 
   it('refuses a gate of another scope, and says which it expected', async () => {
     await expect((await scoped('cache')).check()).rejects.toThrow(
-      'The host did not greet this worker as a gate of actions-tunnel version 2 does.',
+      'The host did not greet this worker as a gate of actions-tunnel version 3 does.',
     );
     await expect((await scoped(undefined, 'cache')).check()).rejects.toThrow(
-      'The host did not greet this worker as a gate of cache version 2 does.',
+      'The host did not greet this worker as a gate of cache version 3 does.',
     );
   });
 
   it('rejects a scope that is not lower case words joined by hyphens', async () => {
-    await expect(openGate(endpoint, async () => undefined, { scope: 'Bad Scope' })).rejects.toThrow(
+    await expect(openGate({ main: endpoint }, async () => undefined, { scope: 'Bad Scope' })).rejects.toThrow(
       'The scope of a channel must be lower case words joined by hyphens, not "Bad Scope".',
     );
-    await expect(openPassage(endpoint, async () => '', { scope: 'x y' })).rejects.toThrow('not "x y"');
+    await expect(openPassage(endpoint, 'main', async () => '', { scope: 'x y' })).rejects.toThrow('not "x y"');
+  });
+});
+
+describe('openGate and openPassage with several services', () => {
+  const verify = async (answer: string, challenge: string) => {
+    if (answer !== `answer-${challenge}`) throw new Error('Wrong answer.');
+  };
+  const both = () => openGate({ main: endpoint, other: other.endpoint }, verify, { timeoutMs: 2_000 });
+
+  it('carry each connection to the service that it names, and tell them apart', async () => {
+    const opened = track(await both());
+    const first = track(await openPassage(local(opened.port), 'main', async (c) => `answer-${c}`));
+    const second = track(await openPassage(local(opened.port), 'other', async (c) => `answer-${c}`));
+    const fromFirst = await ServiceClient.open(first, 5_000);
+    const fromSecond = await ServiceClient.open(second, 5_000, 'other ready');
+    try {
+      expect(await fromFirst.ask('a')).toBe('echo: a');
+      expect(await fromSecond.ask('b')).toBe('echo: b');
+    } finally {
+      fromFirst.close();
+      fromSecond.close();
+    }
+  });
+
+  it('refuse a service that does not exist after the answer checks out, and list the ones that do', async () => {
+    const opened = track(await both());
+    const through = track(await openPassage(local(opened.port), 'missing', async (c) => `answer-${c}`));
+    await expect(through.check()).rejects.toThrow(
+      'The host refused the connection: The host has no service "missing"; its services are main, other.',
+    );
+  });
+
+  it('tell a client that fails the answer nothing about the services', async () => {
+    const lines: string[] = [];
+    const opened = track(
+      await openGate({ main: endpoint, other: other.endpoint }, verify, { log: (l) => lines.push(l) }),
+    );
+    for (const name of ['main', 'missing', 'constructor']) {
+      const received = await raw(opened.port, `${name} guess\n`);
+      expect(received).toMatch(/\nrefused Wrong answer\.\n$/);
+      expect(received).not.toMatch(/services|other/);
+    }
+    expect(lines).toEqual(Array(3).fill('Refused a connection: Wrong answer.'));
+  });
+
+  it('do not take a name that the objects of JavaScript have for a service', async () => {
+    const opened = track(await both());
+    const through = track(await openPassage(local(opened.port), 'constructor', async (c) => `answer-${c}`));
+    await expect(through.check()).rejects.toThrow(
+      'The host has no service "constructor"; its services are main, other.',
+    );
+  });
+
+  it('refuse an answer line that holds no service name', async () => {
+    const opened = track(await both());
+    expect(await raw(opened.port, 'answer\n')).toMatch(
+      /\nrefused The answer must be the name of a service and an answer, with a space between\.\n$/,
+    );
+  });
+
+  it('need at least one service, and names that fit on a line', async () => {
+    await expect(openGate({}, verify)).rejects.toThrow('A gate needs at least one service.');
+    await expect(openGate({ 'Bad Name': endpoint }, verify)).rejects.toThrow(
+      'The name of a service must be lower case letters and digits joined by hyphens, not "Bad Name".',
+    );
+    await expect(openPassage(endpoint, 'a b', async () => '')).rejects.toThrow('not "a b"');
   });
 });

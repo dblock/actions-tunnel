@@ -13,7 +13,7 @@ The rest of this page says how that works and how to change it.
 
 ## Why the Service Needs a Gate
 
-The host publishes the service's address in a workflow artifact. On a public repository, anyone with a GitHub account can download it. The tunnel accepts connections from anywhere, so the address alone would let anyone use the service while the run lasts.
+The host publishes the address of the services in a workflow artifact. On a public repository, anyone with a GitHub account can download it. The tunnel accepts connections from anywhere, so the address alone would let anyone use the service while the run lasts.
 
 So the host puts a gate in front of the service. The gate lets a connection through only when it proves that it comes from a job of the same run. Jobs prove that in one of two ways:
 
@@ -87,13 +87,14 @@ This is why `auto` does not use the key there, and fails without a token instead
 
 ## How the Gate Works
 
-The gate speaks [TLS](#encryption) first. Then, for each connection, it sends a line with a new random challenge, and reads one line in answer.
+The gate speaks [TLS](#encryption) first. Then, for each connection, it sends a line with a new random challenge, and reads one line in answer. The line is the name of the service that the client wants, a space, and the answer, such as `database <answer>`. A name holds no space, so the first space ends it, and the rest of the line is the answer, whatever it holds.
 
 - **With OIDC tokens,** the job answers with a token that GitHub issued to it for the audience `actions-tunnel:<challenge>`. The gate checks that GitHub signed the token and that it has not expired. It also checks that the audience, repository, run and attempt match the host's own. Jobs of other runs, of another attempt of this run, and of other repositories get tokens that the gate refuses.
 - **With the key,** the gate has already checked the job's client certificate in the TLS handshake, so the job only answers `certificate`.
+- **With `auth: none`,** there is nothing to check, and the job answers `none`. The gate still reads the service's name, to route the connection.
 
-When the answer is right, the gate replies `ok` and carries the connection to the service unchanged. Otherwise it replies with the reason and closes the connection, and the worker fails with that reason.
+The gate checks the answer first, and only then looks for the service. When the answer is right and the service exists, the gate replies `ok` and carries the connection to that service unchanged. When the service does not exist, it replies `refused` with a sentence that names the service and lists the ones that the host has, and closes the connection. When the answer is wrong, it replies `refused` with the reason and closes the connection, whatever name the client gave, so a client that fails the proof learns nothing about the services. The worker fails with the reason that it is given.
 
 A token works for one challenge alone, and the tunnel only carries it inside TLS, so someone on its path cannot see it to use it again.
 
-Workers connect to the service through a passage: a local port on their own runner that answers the gate for each connection and then carries it through. The host checks its own tunnel the same way before it publishes the address.
+Workers connect to each service through a passage: a local port on their own runner that answers the gate for each connection, with the name of its service, and then carries it through. The host checks its own tunnel the same way, for every service, before it publishes the address.

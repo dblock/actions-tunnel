@@ -16,7 +16,7 @@ The package needs Node.js 24 or later. The `host` and `join` actions that wrap i
 
 ## Usage
 
-The host puts a local service behind a channel and publishes where workers find it. A job of the same run joins the channel and gets a local address.
+The host puts its local services behind one channel and publishes where workers find them. A job of the same run joins the channel and gets a local address for each service.
 
 ```ts
 import {
@@ -29,13 +29,13 @@ import {
   pollInterval,
 } from 'actions-tunnel';
 
-// In the job that runs the service on port 5432.
+// In the job that runs a database on port 5432 and a cache on port 6379.
 const channel = hostChannel({
   id: 'database',
   auth: 'auto',
   encrypt: true,
   tunnel: parseTunnel('pinggy'),
-  port: 5432,
+  services: { database: 5432, cache: 6379 },
   keyCache: actionsKeyCache,
   cacheAvailable: true,
   log: console.log,
@@ -53,7 +53,7 @@ const joined = await joinChannel(published, {
   log: console.log,
   hide: (secret) => console.log(`::add-mask::${secret}`),
 });
-// Connect to joined.endpoint.host and joined.endpoint.port.
+// Connect to joined.services.database and joined.services.cache, each a host and a port on this runner.
 ```
 
 ## Documentation

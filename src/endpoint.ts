@@ -1,6 +1,7 @@
 import { ArtifactNotFoundError, DefaultArtifactClient, type ArtifactClient } from '@actions/artifact';
 import { artifactOf, downloadFile, upload } from './artifacts.js';
 import { message, sleep, type Endpoint } from './client.js';
+import { isServiceName } from './scope.js';
 
 // How workers prove that they belong to the run through the host's gate: with OIDC tokens, with the key that
 // the host saves in the Actions cache, or not at all.
@@ -9,9 +10,10 @@ export type Auth = 'oidc' | 'key' | 'none';
 const AUTHS: unknown[] = ['oidc', 'key', 'none'] satisfies Auth[];
 
 // Where workers find the channel: its public address, how to get through to it, and, when the gate speaks TLS, the only
-// certificate, in PEM, that workers trust it to present.
+// certificate, in PEM, that workers trust it to present, and the names of its services. Ports stay on the host.
 export interface ChannelEndpoint extends Endpoint {
   auth: Auth;
+  services: string[];
   cert?: string;
 }
 
@@ -29,7 +31,7 @@ export class HostFailedError extends Error {}
 
 const CERTIFICATE = /^-----BEGIN CERTIFICATE-----\n[A-Za-z0-9+/=\n]+-----END CERTIFICATE-----\n$/;
 
-const KNOWN = ['host', 'port', 'auth', 'cert'];
+const KNOWN = ['host', 'port', 'auth', 'services', 'cert'];
 
 export function parseChannelEndpoint(text: string): PublishedChannel {
   const value = JSON.parse(text) as Record<string, unknown>;
@@ -38,6 +40,9 @@ export function parseChannelEndpoint(text: string): PublishedChannel {
     typeof value.host !== 'string' ||
     typeof value.port !== 'number' ||
     !AUTHS.includes(value.auth) ||
+    !Array.isArray(value.services) ||
+    value.services.length === 0 ||
+    !value.services.every(isServiceName) ||
     (value.cert !== undefined && (typeof value.cert !== 'string' || !CERTIFICATE.test(value.cert)))
   ) {
     throw new Error(`The endpoint artifact holds no endpoint: ${text}`);
@@ -47,7 +52,13 @@ export function parseChannelEndpoint(text: string): PublishedChannel {
       (entry): entry is [string, string] => !KNOWN.includes(entry[0]) && typeof entry[1] === 'string',
     ),
   );
-  const published = { host: value.host, port: value.port, auth: value.auth as Auth, extra };
+  const published = {
+    host: value.host,
+    port: value.port,
+    auth: value.auth as Auth,
+    services: value.services as string[],
+    extra,
+  };
   return value.cert === undefined ? published : { ...published, cert: value.cert as string };
 }
 
@@ -55,11 +66,12 @@ export async function publishChannelEndpoint(
   name: string,
   endpoint: Endpoint,
   auth: Auth,
+  services: string[],
   cert: string | undefined,
   extra: Record<string, string> = {},
   artifacts: ArtifactClient = new DefaultArtifactClient(),
 ): Promise<void> {
-  const published = { ...extra, host: endpoint.host, port: endpoint.port, auth };
+  const published = { ...extra, host: endpoint.host, port: endpoint.port, auth, services };
   await upload(artifactName(name), cert === undefined ? published : { ...published, cert }, artifacts);
 }
 

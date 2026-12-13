@@ -1,22 +1,22 @@
 import type { ArtifactClient } from '@actions/artifact';
 import * as actionsCache from '@actions/cache';
-import type { Endpoint } from './client.js';
+import { message, type Endpoint } from './client.js';
 import type { TunnelSpec } from './tunnels/index.js';
 import { makeCertificate, type Certificate } from './certificate.js';
 import { publishChannelEndpoint, type Auth, type ChannelEndpoint } from './endpoint.js';
-import { openGate, openPassage, type Answer, type Gate, type Passage } from './gate.js';
+import { openGate, openPassage, type Answer, type Gate, type Passage, type Verify } from './gate.js';
 import { certificateAnswer, certificateVerifier, restoreKey, saveKey, secretLines, type KeyCache } from './key.js';
 import type { AuthInput } from './inputs.js';
-import { checkScope, DEFAULT_SCOPE } from './scope.js';
+import { checkScope, checkServiceName, DEFAULT_SCOPE } from './scope.js';
 import { audience, gated, requestToken, runClaims, verifier } from './oidc.js';
 
-// A private channel between the jobs of a run. The host runs it in front of a service on its own runner, such
-// as a database, and workers join it, to reach that service as if it were local. It is the only way that the
+// A private channel between the jobs of a run. The host runs it in front of named services on its own runner, such
+// as a database, and workers join it, to reach those services as if they were local. It is the only way that the
 // host and the workers reach each other, and it holds all of what keeps others out:
 //
 // - a tunnel, which gives the host's runner a public address;
-// - a gate in front of the service, which lets in only the jobs of the run, by their OIDC tokens or by a key that the
-//   host saved in the Actions cache;
+// - a gate in front of the services, which lets in only the jobs of the run, by their OIDC tokens or by a key that the
+//   host saved in the Actions cache, and sends each connection to the service that it names;
 // - TLS with a certificate that the host made for the run, which workers trust and no other, so that whoever
 //   runs the tunnel can neither read nor change what passes;
 // - a passage on each worker's runner, which answers the gate for the worker's own processes.
@@ -35,8 +35,8 @@ export interface HostOptions {
   auth: AuthInput;
   encrypt: boolean;
   tunnel: TunnelSpec;
-  // The local port of the service to put the channel in front of.
-  port: number;
+  // The services to put the channel in front of, by name, each with its local port. There must be at least one.
+  services: Record<string, number>;
   keyCache: KeyCache;
   // Whether this runner has the Actions cache, which holds the key.
   cacheAvailable: boolean;
@@ -61,20 +61,22 @@ export interface HostedChannel {
   encrypted: boolean;
   // The public address, once the gate and the tunnel are open.
   opened: Promise<Endpoint>;
-  // Connects as a worker would, to check that the service answers through the tunnel. Returns the local address that
-  // the host's own connections use.
-  reach(): Promise<Endpoint>;
-  // Tells workers where the channel is, with any strings that the caller adds, such as which service is behind it.
+  // Connects as a worker would, to check that every service answers through the tunnel. Returns the local address of
+  // each service that the host's own connections use.
+  reach(): Promise<Record<string, Endpoint>>;
+  // Tells workers where the channel is, with any strings that the caller adds, such as what the services are for.
   publish(extra?: Record<string, string>): Promise<void>;
   close(): Promise<void>;
 }
 
-// Hosts a channel in front of the service on a local port. It starts opening at once, and it throws at once when the
+// Hosts a channel in front of the services on local ports. It starts opening at once, and it throws at once when the
 // run cannot be gated as auth asks, before the service starts.
 export function hostChannel(options: HostOptions): HostedChannel {
-  const { id, encrypt, tunnel, port, keyCache, log, warn, hide, env = process.env } = options;
+  const { id, encrypt, tunnel, services, keyCache, log, warn, hide, env = process.env } = options;
   const { time = (_phase, work) => work, workspace, tunnelTimeoutMs = 60_000, scope = DEFAULT_SCOPE } = options;
   checkScope(scope);
+  const names = Object.keys(services).map(checkServiceName);
+  if (names.length === 0) throw new Error('A channel needs at least one service.');
   const auth = gated(options.auth, warn, env, options.cacheAvailable);
   if (auth === 'key' && !encrypt) {
     throw new Error(
@@ -91,8 +93,9 @@ export function hostChannel(options: HostOptions): HostedChannel {
         })
       : undefined;
   key?.catch(() => undefined);
-  const answer: Answer | undefined =
-    auth === 'oidc' ? (challenge) => requestToken(audience(challenge, scope)) : key && certificateAnswer;
+  // With auth none, the gate still routes by name, and lets every connection in.
+  const answer: Answer =
+    auth === 'oidc' ? (challenge) => requestToken(audience(challenge, scope)) : key ? certificateAnswer : noneAnswer;
   // The gate speaks TLS with a certificate made for this run. Without a gate, there is nothing to speak it.
   const encrypted = auth !== 'none' && encrypt;
   const certificate = encrypted ? makeCertificate(new Date(), scope) : undefined;
@@ -101,17 +104,19 @@ export function hostChannel(options: HostOptions): HostedChannel {
 
   let gate: Gate | undefined;
   let tunneled: Awaited<ReturnType<typeof tunnel.kind.open>> | undefined;
-  let passage: Passage | undefined;
+  const passages: Passage[] = [];
   const opened = (async (): Promise<Endpoint> => {
     const made = await certificate;
     const gateOptions = { log, scope, ...(made ? { certificate: made } : {}) };
-    const target = { host: '127.0.0.1', port };
+    const targets = Object.fromEntries(names.map((name) => [name, { host: '127.0.0.1', port: services[name]! }]));
     if (auth === 'oidc') {
-      gate = await openGate(target, verifier(runClaims(await requestToken(scope)), undefined, scope), gateOptions);
+      gate = await openGate(targets, verifier(runClaims(await requestToken(scope)), undefined, scope), gateOptions);
     } else if (key) {
-      gate = await openGate(target, certificateVerifier, { ...gateOptions, clients: (await key).cert });
+      gate = await openGate(targets, certificateVerifier, { ...gateOptions, clients: (await key).cert });
+    } else {
+      gate = await openGate(targets, noneVerifier, gateOptions);
     }
-    return (tunneled = await time('tunnel', tunnel.kind.open(gate?.port ?? port, tunnel.server, tunnelTimeoutMs)));
+    return (tunneled = await time('tunnel', tunnel.kind.open(gate.port, tunnel.server, tunnelTimeoutMs)));
   })();
   // Whoever awaits it sees the failure, and the others are cleaned up by close.
   opened.catch(() => undefined);
@@ -122,24 +127,30 @@ export function hostChannel(options: HostOptions): HostedChannel {
     opened,
     async reach() {
       const address = await opened;
-      if (!answer) return address;
       const trust = (await certificate)?.cert;
       const identity = await key;
-      passage = await openPassage(address, answer, {
-        log,
-        scope,
-        ...(trust === undefined ? {} : { trust }),
-        ...(identity ? { identity } : {}),
-      });
-      await passage.check();
-      return passage;
+      const reached: Record<string, Endpoint> = {};
+      for (const name of names) {
+        const passage = await openPassage(address, name, answer, {
+          log,
+          scope,
+          ...(trust === undefined ? {} : { trust }),
+          ...(identity ? { identity } : {}),
+        });
+        passages.push(passage);
+        await passage.check().catch((error: unknown) => {
+          throw new Error(`The service "${name}" did not answer through the tunnel: ${message(error)}`);
+        });
+        reached[name] = { host: passage.host, port: passage.port };
+      }
+      return reached;
     },
     async publish(extra = {}) {
-      await publishChannelEndpoint(id, await opened, auth, (await certificate)?.cert, extra, options.artifacts);
+      await publishChannelEndpoint(id, await opened, auth, names, (await certificate)?.cert, extra, options.artifacts);
     },
     async close() {
       await Promise.allSettled([opened]);
-      passage?.close();
+      passages.forEach((passage) => passage.close());
       tunneled?.stop();
       gate?.close();
     },
@@ -155,40 +166,63 @@ export interface JoinOptions {
   workspace?: string;
   // The scope of the channel that hosts it. Defaults to actions-tunnel.
   scope?: string;
+  // The services to join, by name. Defaults to every service that the host published.
+  services?: string[];
 }
 
 export interface JoinedChannel {
-  // The local address that reaches the service, through a passage when the channel has a gate.
-  endpoint: Endpoint;
+  // The local address of each joined service, through a passage that answers the gate.
+  services: Record<string, Endpoint>;
   close(): void;
 }
 
+// Accepts every connection, as the gate does when auth is none.
+const noneVerifier: Verify = () => Promise.resolve();
+const noneAnswer: Answer = () => Promise.resolve('none');
+
 // Joins the channel that the host published. Fails with the gate's reason when it refuses this job, which
-// connecting to the passage would hide behind its retries.
+// connecting to a passage would hide behind its retries. Each connection to a joined service goes through the gate
+// of its own, so the services do not depend on each other.
 export async function joinChannel(channel: ChannelEndpoint, options: JoinOptions): Promise<JoinedChannel> {
   const { id, keyCache, log, hide, workspace, scope = DEFAULT_SCOPE } = options;
   checkScope(scope);
-  if (channel.auth === 'none') return { endpoint: channel, close: () => undefined };
-  let answer: Answer;
+  const wanted = [...new Set(options.services ?? channel.services)];
+  if (wanted.length === 0) throw new Error('A worker must join at least one service.');
+  for (const name of wanted) {
+    if (!channel.services.includes(name)) {
+      throw new Error(`The host publishes no service "${name}"; its services are ${channel.services.join(', ')}.`);
+    }
+  }
+  let answer: Answer = noneAnswer;
   let identity: Certificate | undefined;
   if (channel.auth === 'oidc') {
     answer = (challenge) => requestToken(audience(challenge, scope));
-  } else {
+  } else if (channel.auth === 'key') {
     identity = await restoreKey(id, keyCache, { scope, ...(workspace === undefined ? {} : { workspace }) });
     secretLines(identity.key).forEach(hide);
     answer = certificateAnswer;
   }
-  const passage = await openPassage(channel, answer, {
-    log,
-    scope,
-    ...(channel.cert === undefined ? {} : { trust: channel.cert }),
-    ...(identity ? { identity } : {}),
-  });
+  const passages: Passage[] = [];
+  const close = () => passages.forEach((passage) => passage.close());
   try {
-    await passage.check();
+    for (const name of wanted) {
+      const passage = await openPassage(channel, name, answer, {
+        log,
+        scope,
+        ...(channel.cert === undefined ? {} : { trust: channel.cert }),
+        ...(identity ? { identity } : {}),
+      });
+      passages.push(passage);
+      await passage.check();
+    }
   } catch (error) {
-    passage.close();
+    close();
     throw error;
   }
-  return { endpoint: passage, close: () => passage.close() };
+  return {
+    services: Object.fromEntries(
+      wanted.map((name, index) => [name, { host: passages[index]!.host, port: passages[index]!.port }]),
+    ),
+    close,
+  };
 }
