@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.1 (Next)
+
+- [#27](https://github.com/dblock/actions-tunnel/pull/27): Made the release test independent of the real changelog, so that the release can run the tests after it opens the next version - [@dblock](https://github.com/dblock).
+- Your contribution here.
+
 ## 0.1.0 (2026/12/13)
 
 - [#2](https://github.com/dblock/actions-tunnel/pull/2): Extracted the channel and the tunnels from bored-ci - [@dblock](https://github.com/dblock).

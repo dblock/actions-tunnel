@@ -53,6 +53,9 @@ const lockfile = JSON.stringify({
   packages: { '': { name: 'actions-tunnel', version: '0.1.0', license: 'MIT' } },
 });
 
+// A changelog that opens the version that the fixture releases, with the placeholder that a release replaces.
+const changelog = `# Changelog\n\n## 0.1.0 (Next)\n\n- [#1](https://example.com/pull/1): Added a feature - [@example](https://example.com/example).\n- Your contribution here.\n`;
+
 const projects: ReleaseTestProject[] = [];
 afterEach(async () => {
   await Promise.all(projects.splice(0).map((project) => project.dispose()));
@@ -65,7 +68,6 @@ async function fixture() {
   projects.push(project);
   await project.copyFiles(root, [
     '.gitignore',
-    'CHANGELOG.md',
     'README.md',
     'action.yml',
     'bin/actions-tunnel.mjs',
@@ -76,6 +78,8 @@ async function fixture() {
     'work/action.yml',
     'scripts/package-check.mjs',
   ]);
+  // The changelog of the real checkout changes with each release, so the fixture has its own.
+  await project.write('CHANGELOG.md', changelog);
   await project.write('package.json', manifest + '\n');
   await project.write('package-lock.json', lockfile + '\n');
   await project.write('build.mjs', build);
