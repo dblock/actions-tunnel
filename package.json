@@ -1,0 +1,52 @@
+{
+  "name": "actions-tunnel",
+  "version": "0.1.0",
+  "description": "Share a few TCP services between the jobs of a GitHub Actions workflow run, with no account, no secrets and TLS.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/dblock/actions-tunnel.git"
+  },
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "test": "vitest run --coverage",
+    "lint": "npm run lint:code && npm run lint:docs",
+    "lint:code": "tsc --noEmit && eslint . && prettier --check .",
+    "lint:docs": "eslint --config eslint.config.markdown.mjs '**/*.md'",
+    "format": "prettier --write . && eslint --fix ."
+  },
+  "devDependencies": {
+    "@cspell/dict-en_us": "4.4.43",
+    "@cspell/dict-software-terms": "5.4.11",
+    "@eslint/js": "10.0.1",
+    "@eslint/markdown": "9.0.0",
+    "@types/node": "24.19.5",
+    "@vitest/coverage-v8": "5.1.2",
+    "eslint": "10.17.0",
+    "eslint-plugin-markdown-links": "0.11.0",
+    "eslint-plugin-markdown-links-unlinked": "0.1.0",
+    "eslint-plugin-markdown-preferences": "0.44.0",
+    "eslint-plugin-markdown-preferences-paragraph": "0.3.0",
+    "eslint-plugin-prose-spellcheck": "0.2.0",
+    "globals": "17.15.0",
+    "prettier": "3.10.2",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.75.0",
+    "vitest": "5.1.2"
+  }
+}
