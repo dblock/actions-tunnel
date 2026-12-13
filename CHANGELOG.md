@@ -21,4 +21,5 @@
 - [#19](https://github.com/dblock/actions-tunnel/pull/19): Shortened the default timeouts of the host to 15 minutes and of join to 5 minutes - [@dblock](https://github.com/dblock).
 - [#20](https://github.com/dblock/actions-tunnel/pull/20): Reworded the tagline to "Securely share TCP services between the jobs of one GitHub Actions workflow run, with no secrets or account" - [@dblock](https://github.com/dblock).
 - [#21](https://github.com/dblock/actions-tunnel/pull/21): Renamed the join action to work - [@dblock](https://github.com/dblock).
+- [#22](https://github.com/dblock/actions-tunnel/pull/22): Added a diagram to the README, and mentioned Pinggy and bored-ci there - [@dblock](https://github.com/dblock).
 - Your contribution here.

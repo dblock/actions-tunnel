@@ -6,7 +6,37 @@
 
 Securely share TCP services between the jobs of one GitHub Actions workflow run, with no secrets or account.
 
-GitHub Actions jobs accept no inbound connections, so a database or a cache that one job starts cannot be reached by the others. actions-tunnel puts the service behind a public tunnel and a gate that lets in only the jobs of the same run. The other jobs reach it on a local port, as if it ran on their own runner. Use it to run one database for the shards of a test suite, or to share a service between jobs that run on different systems.
+GitHub Actions jobs accept no inbound connections, so a database or a cache that one job starts cannot be reached by the others. Here the service goes behind a gate that lets in only the jobs of the same run, and the gate is exposed through a public tunnel, which is a free [Pinggy](https://pinggy.io) TCP tunnel by default. The other jobs reach the service on a local port, as if it ran on their own runner. That lets you run one database for the shards of a test suite, or share a service between jobs that run on different systems.
+
+As an example of a concrete application, [bored-ci](https://github.com/dblock/bored-ci) shares the queue of a test suite between the jobs of a run.
+
+```mermaid
+flowchart LR
+  subgraph host["Host job"]
+    service[("Your service<br/>db on 5432")]
+    gate["host action<br/>the gate"]
+    service --- gate
+  end
+  tunnel{{"Public tunnel through Pinggy<br/>TLS 1.3, certificate pinned"}}
+  github[("GitHub<br/>run artifacts and OIDC")]
+  gate --- tunnel
+  gate -. "publishes address<br/>and certificate" .-> github
+  subgraph workers["Worker jobs"]
+    direction TB
+    subgraph macos["macOS"]
+      direction LR
+      portMac["work action<br/>127.0.0.1:51877"] --> testsMac["Your tests"]
+    end
+    subgraph linux["Linux"]
+      direction LR
+      portLinux["work action<br/>127.0.0.1:40305"] --> testsLinux["Your tests"]
+    end
+  end
+  tunnel --- workers
+  github -. "workers read it and prove<br/>they belong to the run" .-> workers
+```
+
+The host job starts your service, which listens only on the runner, and the `host` action in front of it. The action opens an outbound tunnel to Pinggy, since runners accept no inbound connections, and publishes the public address and the certificate of the run as an artifact. Each worker job runs the `work` action. It reads the artifact, proves that the job belongs to this run, and opens a local port for each service. The tunnel carries only encrypted traffic, and the gate checks the proof before it says anything about the services.
 
 ## Installation
 
