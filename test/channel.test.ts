@@ -2,10 +2,7 @@ import { X509Certificate } from 'node:crypto';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { once } from 'node:events';
-import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { exportJWK, generateKeyPair, SignJWT } from 'jose';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import * as actionsCache from '@actions/cache';
 import {
@@ -19,6 +16,7 @@ import {
 import { discoverChannelEndpoint, parseChannelEndpoint } from '../src/endpoint.js';
 import type { TunnelKind } from '../src/tunnels/index.js';
 import { MemoryArtifacts } from './helpers/artifacts.js';
+import { issuer } from './helpers/issuer.js';
 import { MemoryCache } from './helpers/memory-cache.js';
 import { BANNER, ServiceClient, startService } from './helpers/service.js';
 import { openPassage } from '../src/gate.js';
@@ -348,32 +346,6 @@ describe('hostChannel and joinChannel', () => {
     ).rejects.toThrow("Could not open an encrypted connection to the host: the service's certificate is not the one");
   });
 });
-
-// Stands in for GitHub's token service and its keys: it signs a token for each audience that a job asks for, as the
-// run that it is told to be, and publishes the public key where the gate looks for it.
-async function issuer(run: () => Record<string, string>): Promise<Server> {
-  const pair = await generateKeyPair('RS256');
-  const jwk = { ...(await exportJWK(pair.publicKey)), kid: 'test', alg: 'RS256' };
-  const server = createServer((request, response) => {
-    void (async () => {
-      const url = new URL(request.url!, 'http://127.0.0.1');
-      response.setHeader('Content-Type', 'application/json');
-      if (url.pathname === '/.well-known/jwks') return response.end(JSON.stringify({ keys: [jwk] }));
-      const value = await new SignJWT(run())
-        .setProtectedHeader({ alg: 'RS256', kid: 'test' })
-        .setIssuer(`http://127.0.0.1:${(server.address() as AddressInfo).port}`)
-        .setAudience(url.searchParams.get('audience')!)
-        .setIssuedAt()
-        .setExpirationTime('5m')
-        .sign(pair.privateKey);
-      response.end(JSON.stringify({ value }));
-    })();
-  });
-  server.listen(0, '127.0.0.1');
-  await once(server, 'listening');
-  closers.push(() => server.close());
-  return server;
-}
 
 describe('hostChannel and joinChannel with OIDC', () => {
   const RUN = { repository_id: '100', run_id: '200', run_attempt: '1' };

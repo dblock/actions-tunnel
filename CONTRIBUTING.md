@@ -20,7 +20,10 @@ Spelling uses reviewed vocabulary in `.spellcheck.txt`. Add a word only after ch
 
 ## Tests
 
-Tests live in `test` and run with [Vitest](https://vitest.dev). Add focused behavior tests for every feature and fix, including errors and edge cases. Prefer real sockets, real processes and real TLS to mocks, and use `example.com` addresses in fixtures. Aim for coverage close to 100% of the code in `src`, inspect both line and branch coverage, and report what stays uncovered and why. Do not add trivial assertions to raise a number.
+Tests live in `test` and run with [Vitest](https://vitest.dev). Add focused behavior tests for every feature and fix, including errors and edge cases. Prefer real sockets, real processes and real TLS to mocks, and use `example.com` addresses in fixtures. Aim for coverage close to 100% of the code in `src`, inspect both line and branch coverage, and report what stays uncovered and why. Keep coverage of `src` complete except for defensive fallbacks. Do not add trivial assertions to raise a number.
+
+- The tests in `test/entries` run the real entry points of the host and join actions, the scripts in `src/entries` that `build.mjs` bundles, in the test process, against real TCP services and the real gate. Only what GitHub and the tunnel services provide is a stand-in, in `test/helpers/actions.ts`: the inputs, logs, outputs, secrets and saved state of each job (`@actions/core`), the run's artifacts and cache in memory, the OIDC token service, and the tunnel, whose public address is the local port.
+- Each entry exports a `finished` promise that settles when its step is done, which the tests wait for, and coverage of `src` includes the entries. The detached `serve` entries run in the test process too, since a real tunnel is not available, with a small real process that stands for their pid and their output in the log file that the steps replay.
 
 ## Benchmarks
 
