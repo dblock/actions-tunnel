@@ -10,6 +10,7 @@ ESM
 gh
 GH
 GITHUB
+github
 js
 keygen
 lifecycle
@@ -19,6 +20,7 @@ oidc
 Pinggy
 pinggy
 rsa
+rubocop
 SSHSIG
 tailnet
 Tailscale

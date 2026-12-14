@@ -4,6 +4,7 @@
 
 - [#34](https://github.com/dblock/actions-tunnel/pull/34): Reported the key, authentication, connection and tunnel events with one `onEvent` option, which replaces `onConnection`, and the key that signs with a line of `connect` - [@dblock](https://github.com/dblock).
 - [#37](https://github.com/dblock/actions-tunnel/pull/37): Added a concurrency group to the release workflow - [@dblock](https://github.com/dblock).
+- [#38](https://github.com/dblock/actions-tunnel/pull/38): Linted the workflows with rubocop-github-actions - [@dblock](https://github.com/dblock).
 - Your contribution here.
 
 ## 0.2.0 (2026/12/13)

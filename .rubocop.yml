@@ -1,0 +1,18 @@
+plugins:
+  - rubocop-github-actions
+
+AllCops:
+  NewCops: disable
+  SuggestExtensions: false
+
+# This repository pins actions to major version tags and updates them with Dependabot.
+GitHubActions/PinnedActions:
+  Enabled: false
+
+GitHubActions/NameCapitalization:
+  Enabled: true
+  IgnoredWords:
+    - npm
+
+GitHubActions/MatrixEntry:
+  Enabled: true

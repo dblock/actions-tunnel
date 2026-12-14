@@ -9,6 +9,7 @@ Install Node.js 24 or later, then run these from the checkout.
 - `npm ci` installs the dependencies from the lockfile.
 - `npm test` runs the unit tests with coverage, which prints per-file line and branch numbers and writes `coverage/lcov.info`.
 - `npm run lint` checks types, code style, formatting, and the Markdown documentation, including title-case headings, one line per paragraph, links, spelling and unreachable pages.
+- `bundle exec rubocop .github/workflows` checks the workflows with [rubocop-github-actions](https://github.com/dblock/rubocop-github-actions): permissions, concurrency, structure, and title-case names. Run `bundle install` first. The Lint workflow runs it next to actionlint.
 - `npm run build` compiles the package to `dist` and bundles the actions. `npm run build:actions` only bundles the actions, which is all that the real-action jobs and actionlint need.
 - `npm ci` and `npm install` also compile the package to `dist`, through the `prepare` script, so that another project can depend on a Git commit, such as `github:dblock/actions-tunnel#<sha>`.
 - `npm run package:check` installs the packed archive into an empty consumer, imports it and runs the installed command with `--help`, as the Package workflow and the release do. It uses the archive in `PACKAGE_ARCHIVE`, and packs one when it is unset.
