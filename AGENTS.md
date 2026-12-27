@@ -68,7 +68,7 @@ README is for a first use: what the project does, installation, the smallest wor
 
 - Work on topic branches named `<github login>/<topic>`, in small stacked pull requests of one coherent commit each. Merge with rebase merges only. Never push to `master`.
 - Do not merge, publish, tag or release without being asked.
-- Release automation is npm-package-release, pinned exactly together with the tag in `release.yml`. Upgrade both together.
+- Release automation is npm-package-release, pinned exactly to the version of the workflow in `release.yml`. Dependabot updates them together in one pull request.
   - The tag has the `host/dist`, `work/dist` and `dist` bundles, and `master` never does.
   - Releasing, publishing, tagging, and removing the `pull_request` rule that the release needs, need authorization from the maintainer, as RELEASING says. Ordinary development still goes through pull requests.
 - The documentation pins the actions to the full commit of the latest release, with a comment that names it. The release rewrites these pins with `scripts/pin-actions.mjs`, so do not change them by hand, and write new examples with the same form.
