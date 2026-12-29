@@ -55,7 +55,7 @@
     "eslint-plugin-markdown-preferences-paragraph": "0.3.0",
     "eslint-plugin-prose-spellcheck": "0.2.0",
     "globals": "17.15.0",
-    "npm-package-release": "0.6.0",
+    "npm-package-release": "0.8.0",
     "prettier": "3.10.2",
     "typescript": "6.0.3",
     "typescript-eslint": "8.75.0",
